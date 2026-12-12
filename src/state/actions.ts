@@ -3,6 +3,7 @@ import { EventQueue } from '@/zulip/event-queue'
 import { isActive, takeInputFlag } from '@/lib/activity'
 import { notifyForMessage } from '@/lib/notifications'
 import { applyEvent, mergePresence, noteTopicName, pruneTyping, sessionFromSnapshot } from './events'
+import { applyLocally, readFlagEvent } from './optimistic'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
 import {
@@ -403,7 +404,8 @@ export function markNarrowRead(accountId: string, spec: NarrowSpec): void {
   if (ids.length === 0) return
 
   for (const id of ids) pendingRead.add(id)
-  // The server sends an update_message_flags event that clears the unread state.
+  // The unread state clears at once; the server's event confirms it.
+  applyLocally(accountId, readFlagEvent(accountId, ids, 'add'))
   client
     .markRead(ids)
     .catch(() => {})

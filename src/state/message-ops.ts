@@ -1,6 +1,7 @@
 import type { Message, VisibilityPolicy } from '@/zulip/types'
 import { clientFor } from './actions'
 import type { EmojiEntry } from './emoji'
+import { optimistic, readFlagEvent } from './optimistic'
 import { dmParticipants, narrowKey, topicKey, type NarrowSpec } from './narrow'
 import { setApp, streamView, useApp, type ColumnPrefs } from './store'
 
@@ -27,8 +28,19 @@ export async function toggleReaction(
   emoji: Pick<EmojiEntry, 'name' | 'code' | 'type'>,
 ): Promise<void> {
   const c = client(accountId)
-  if (hasReacted(m, accountId, emoji)) await c.removeReaction(m.id, emoji)
-  else await c.addReaction(m.id, emoji)
+  const reacted = hasReacted(m, accountId, emoji)
+  const event = (op: 'add' | 'remove') => ({
+    type: 'reaction',
+    op,
+    message_id: m.id,
+    user_id: selfId(accountId),
+    emoji_name: emoji.name,
+    emoji_code: emoji.code,
+    reaction_type: emoji.type,
+  })
+  await optimistic(accountId, event(reacted ? 'remove' : 'add'), event(reacted ? 'add' : 'remove'), () =>
+    reacted ? c.removeReaction(m.id, emoji) : c.addReaction(m.id, emoji),
+  )
 }
 
 export function isOwn(m: Message, accountId: string): boolean {
@@ -54,15 +66,28 @@ export const getRawContent = (accountId: string, id: number) => client(accountId
 export const editContent = (accountId: string, id: number, content: string) => client(accountId).editContent(id, content)
 export const deleteMessage = (accountId: string, id: number) => client(accountId).deleteMessage(id)
 
-export function toggleStar(accountId: string, m: Message): Promise<unknown> {
-  return client(accountId).setFlag([m.id], 'starred', m.flags.includes('starred') ? 'remove' : 'add')
+export function toggleStar(accountId: string, m: Message): Promise<void> {
+  const op = m.flags.includes('starred') ? 'remove' : 'add'
+  const event = (o: 'add' | 'remove') => ({ type: 'update_message_flags', op: o, flag: 'starred', messages: [m.id] })
+  return optimistic(accountId, event(op), event(op === 'add' ? 'remove' : 'add'), () =>
+    client(accountId).setFlag([m.id], 'starred', op),
+  )
+}
+
+/** Marks messages as read, at once locally. */
+export function markRead(accountId: string, ids: number[]): Promise<void> {
+  return optimistic(accountId, readFlagEvent(accountId, ids, 'add'), readFlagEvent(accountId, ids, 'remove'), () =>
+    client(accountId).markRead(ids),
+  )
 }
 
 /** Marks this message and the later loaded messages of the narrow as unread. */
 export async function markUnreadFrom(accountId: string, spec: NarrowSpec, m: Message): Promise<void> {
   const narrow = useApp.getState().sessions[accountId]?.narrows[narrowKey(spec)]
   const ids = (narrow?.ids ?? [m.id]).filter((id) => id >= m.id)
-  await client(accountId).setFlag(ids, 'read', 'remove')
+  await optimistic(accountId, readFlagEvent(accountId, ids, 'remove'), readFlagEvent(accountId, ids, 'add'), () =>
+    client(accountId).setFlag(ids, 'read', 'remove'),
+  )
 }
 
 /** Markdown that quotes a message, in Zulip's quote-and-reply format. */
@@ -148,5 +173,7 @@ export function toggleResolved(accountId: string, streamId: number, topic: strin
 }
 
 export function setTopicVisibility(accountId: string, streamId: number, topic: string, policy: VisibilityPolicy) {
-  return client(accountId).setTopicVisibility(streamId, topic, policy)
+  const before = useApp.getState().sessions[accountId]?.userTopics[streamId]?.[topicKey(topic)] ?? 0
+  const event = (p: VisibilityPolicy) => ({ type: 'user_topic', stream_id: streamId, topic_name: topic, visibility_policy: p })
+  return optimistic(accountId, event(policy), event(before), () => client(accountId).setTopicVisibility(streamId, topic, policy))
 }

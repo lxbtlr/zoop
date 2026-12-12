@@ -45,6 +45,7 @@ import {
   editContent,
   getRawContent,
   isResolved,
+  markRead,
   markUnreadFrom,
   messageLink,
   moveTopic,
@@ -211,7 +212,7 @@ const columnActions = [
           : n.kind === 'stream' && n.topic !== undefined
             ? s?.unread[n.streamId]?.[topicKey(n.topic)]
             : undefined
-      if (ids?.length) await clientFor(t.accountId)?.markRead(ids)
+      if (ids?.length) await markRead(t.accountId, ids)
     },
   }),
   defineAction({
@@ -320,7 +321,7 @@ const channelActions = [
     icon: CheckCheck,
     run: async (t) => {
       const ids = Object.values(session(t.accountId)?.unread[t.streamId] ?? {}).flat()
-      if (ids.length) await clientFor(t.accountId)?.markRead(ids)
+      if (ids.length) await markRead(t.accountId, ids)
     },
   }),
   defineAction({

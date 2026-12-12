@@ -191,12 +191,9 @@ export function MessageList(props: Props) {
             const newDay = !before || !sameDay(before.timestamp, m.timestamp)
             const conv = props.feed ? convKeyOfMessage(m, selfId) : ''
             const newConv = !!props.feed && (!before || newDay || convKeyOfMessage(before, selfId) !== conv)
-            const grouped =
-              !!before &&
-              !newDay &&
-              !newConv &&
-              before.sender_id === m.sender_id &&
-              m.timestamp - before.timestamp < GROUP_WINDOW_S
+            const grouped = !!before && joinsGroup(before, m, !!props.feed, selfId)
+            // The next message continues this one's group: bubbles use it for their shape and time.
+            const continued = i + 1 < items.length && joinsGroup(m, items[i + 1], !!props.feed, selfId)
             return (
               <div key={m.id}>
                 {newDay && <DayDivider timestamp={m.timestamp} />}
@@ -209,6 +206,7 @@ export function MessageList(props: Props) {
                   message={m}
                   sender={users[m.sender_id]}
                   grouped={grouped}
+                  continued={continued}
                   realmUrl={realmUrl}
                   highlight={props.feed?.highlight ?? false}
                 />
@@ -274,6 +272,20 @@ function nameColor(userId: number): string {
   return `oklch(0.8 0.11 ${(userId * 137.508) % 360})`
 }
 
+/**
+ * True when `m` joins the group of `before`, the message above it: the same
+ * sender, the same day, within GROUP_WINDOW_S, and in a feed, the same
+ * conversation.
+ */
+function joinsGroup(before: Message, m: Message, feed: boolean, selfId: number): boolean {
+  return (
+    sameDay(before.timestamp, m.timestamp) &&
+    (!feed || convKeyOfMessage(before, selfId) === convKeyOfMessage(m, selfId)) &&
+    before.sender_id === m.sender_id &&
+    m.timestamp - before.timestamp < GROUP_WINDOW_S
+  )
+}
+
 function DayDivider({ timestamp }: { timestamp: number }) {
   return (
     <div className="flex items-center gap-3 px-4 pt-4 pb-1 max-md:px-1.5">
@@ -290,11 +302,13 @@ const MessageRow = memo(function MessageRow(props: {
   message: Message
   sender: User | undefined
   grouped: boolean
+  /** The next message is in the same group. */
+  continued: boolean
   realmUrl: string
   /** Shows the server's search highlights, when the message has them. */
   highlight: boolean
 }) {
-  const { message: m, sender, grouped, realmUrl, accountId } = props
+  const { message: m, sender, grouped, continued, realmUrl, accountId } = props
   const source = props.highlight ? (m.match_content ?? m.content) : m.content
   const html = useMemo(() => sanitizeServerHtml(source, realmUrl), [source, realmUrl])
   const contentRef = useRef<HTMLDivElement>(null)
@@ -344,7 +358,7 @@ const MessageRow = memo(function MessageRow(props: {
     return (
       <div
         {...rowProps}
-        title={m.local_echo ? 'Sending…' : undefined}
+        title={m.local_echo ? 'Sending…' : continued ? formatTime(m.timestamp) : undefined}
         className={cn(
           'group/msg relative flex gap-2 px-3 max-md:px-1.5',
           own ? 'justify-end' : 'justify-start',
@@ -386,17 +400,21 @@ const MessageRow = memo(function MessageRow(props: {
             className={cn(
               'max-w-full min-w-0 rounded-2xl px-3 py-1.5',
               own ? 'bubble-own bg-[oklch(0.38_0.09_255)]' : 'bg-foreground/[0.07]',
-              // Consecutive messages: the corner on the sender's side is square, as in iMessage.
+              // A run of a sender's messages: the corners between them, on the sender's side, are square, as in iMessage.
               grouped && (own ? 'rounded-tr-md' : 'rounded-tl-md'),
+              continued && (own ? 'rounded-br-md' : 'rounded-bl-md'),
               editing && 'w-full',
             )}
           >
             {body}
-            <div className="flex items-center justify-end gap-1 text-[0.625rem] text-foreground/50 tabular-nums">
-              {starred && <Star className="size-2.5 fill-amber-400 text-amber-400" />}
-              {m.last_edit_timestamp !== undefined && <span>edited</span>}
-              <span>{formatTime(m.timestamp)}</span>
-            </div>
+            {/* The time shows once, on the last bubble of a run; the others show it as a tooltip. */}
+            {(!continued || starred || m.last_edit_timestamp !== undefined) && (
+              <div className="flex items-center justify-end gap-1 text-[0.625rem] text-foreground/50 tabular-nums">
+                {starred && <Star className="size-2.5 fill-amber-400 text-amber-400" />}
+                {m.last_edit_timestamp !== undefined && <span>edited</span>}
+                {!continued && <span>{formatTime(m.timestamp)}</span>}
+              </div>
+            )}
           </div>
           {reactions}
         </div>

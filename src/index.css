@@ -240,11 +240,12 @@ body {
 @keyframes message-in {
   from {
     opacity: 0;
-    transform: translateY(0.5rem);
+    transform: translateY(1.25rem);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .message-in {
-    animation: message-in 200ms ease-out;
+    /* Ease-out cubic: fast at first, settling gently. */
+    animation: message-in 350ms cubic-bezier(0.33, 1, 0.68, 1);
   }
 }

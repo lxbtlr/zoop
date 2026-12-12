@@ -214,6 +214,11 @@ export class ZulipClient {
     })
   }
 
+  /** Changes the user's settings, such as notification options. */
+  updateSettings(settings: Record<string, string | number | boolean>): Promise<unknown> {
+    return this.call('PATCH', '/settings', settings)
+  }
+
   /** User ids of a stream's subscribers. */
   getStreamMembers(streamId: number): Promise<{ subscribers: number[] }> {
     return this.call('GET', `/streams/${streamId}/members`)

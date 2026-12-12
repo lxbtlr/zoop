@@ -1,0 +1,192 @@
+import { Bell, Keyboard, LogOut, Palette, Plus, Users } from 'lucide-react'
+import { toast } from 'sonner'
+import { RealmIcon } from '@/components/shell/Identity'
+import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
+import { Switch } from '@/components/ui/switch'
+import { SHORTCUTS } from '@/lib/shortcuts'
+import { cn } from '@/lib/utils'
+import { clientFor, setLayout, signOut } from '@/state/actions'
+import { optimistic } from '@/state/optimistic'
+import { setApp, useActiveAccount, useApp } from '@/state/store'
+import type { NotificationSettings } from '@/zulip/types'
+import { PanelRow, PanelSection } from './PanelHost'
+import { closePanels, openPanel, type SettingsSection } from './panel-store'
+
+const SECTIONS: { id: SettingsSection; label: string; icon: typeof Bell }[] = [
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
+  { id: 'organizations', label: 'Organizations', icon: Users },
+]
+
+export function SettingsPanel({ section }: { section: SettingsSection }) {
+  return (
+    <>
+      <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2">
+        {SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            onClick={() => openPanel({ kind: 'settings', section: s.id }, true)}
+            className={cn(
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+              section === s.id && 'bg-foreground/10 font-medium text-foreground',
+            )}
+          >
+            <s.icon className="size-4" />
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <div className="min-w-0 flex-1 space-y-6 overflow-y-auto p-5">
+        {section === 'notifications' && <NotificationSettingsView />}
+        {section === 'appearance' && <AppearanceSettings />}
+        {section === 'shortcuts' && <ShortcutList />}
+        {section === 'organizations' && <Organizations />}
+      </div>
+    </>
+  )
+}
+
+// --- Notifications -----------------------------------------------------------------
+
+type BoolSetting = {
+  [K in keyof NotificationSettings]: NotificationSettings[K] extends boolean ? K : never
+}[keyof NotificationSettings]
+
+const BADGE_OPTIONS = [
+  { value: 1, label: 'All unread messages' },
+  { value: 2, label: 'DMs, mentions and followed topics' },
+  { value: 3, label: 'DMs and mentions' },
+  { value: 4, label: 'None' },
+]
+
+/** Saves a setting to the server; the change shows at once. */
+function saveSetting(accountId: string, property: keyof NotificationSettings, value: boolean | number, before: boolean | number) {
+  const event = (v: boolean | number) => ({ type: 'user_settings', op: 'update', property, value: v })
+  void optimistic(accountId, event(value), event(before), () => clientFor(accountId)!.updateSettings({ [property]: value })).catch(
+    (err) => toast.error('Setting not saved', { description: err instanceof Error ? err.message : String(err) }),
+  )
+}
+
+function NotificationSettingsView() {
+  const account = useActiveAccount()
+  const settings = useApp((s) => (account ? s.sessions[account.id]?.settings : undefined))
+  if (!account || !settings) return <p className="text-muted-foreground">Not connected.</p>
+
+  const toggle = (property: BoolSetting, label: string, description?: string) => (
+    <PanelRow label={label} description={description}>
+      <Switch
+        checked={settings[property]}
+        onCheckedChange={(v) => saveSetting(account.id, property, v, settings[property])}
+      />
+    </PanelRow>
+  )
+
+  return (
+    <>
+      <p className="text-[12px] text-muted-foreground">
+        These are your Zulip settings for {account.realmName}; the web app and mobile apps use them too.
+      </p>
+      <PanelSection title="Desktop notifications">
+        {toggle('enable_desktop_notifications', 'Direct messages and mentions')}
+        {toggle('enable_followed_topic_desktop_notifications', 'Followed topics')}
+        {toggle('enable_stream_desktop_notifications', 'Channel messages', 'Channels can override this in their settings.')}
+        {toggle('wildcard_mentions_notify', 'Notify for @all and @everyone mentions')}
+        {toggle('pm_content_in_desktop_notifications', 'Show message text in DM notifications')}
+      </PanelSection>
+      <PanelSection title="Sounds">
+        {toggle('enable_sounds', 'Direct messages and mentions')}
+        {toggle('enable_followed_topic_audible_notifications', 'Followed topics')}
+        {toggle('enable_stream_audible_notifications', 'Channel messages')}
+      </PanelSection>
+      <PanelSection title="Dock badge" description="What the unread count on the app icon counts.">
+        {BADGE_OPTIONS.map((o) => (
+          <PanelRow key={o.value} label={o.label}>
+            <input
+              type="radio"
+              name="badge"
+              checked={settings.desktop_icon_count_display === o.value}
+              onChange={() => saveSetting(account.id, 'desktop_icon_count_display', o.value, settings.desktop_icon_count_display)}
+              className="size-4 accent-foreground"
+            />
+          </PanelRow>
+        ))}
+      </PanelSection>
+    </>
+  )
+}
+
+// --- Appearance --------------------------------------------------------------------
+
+function AppearanceSettings() {
+  const layout = useApp((s) => s.layout)
+  const left = useApp((s) => s.leftSidebarOpen)
+  const right = useApp((s) => s.rightSidebarOpen)
+  return (
+    <>
+      <PanelSection title="Layout" description="How a view shows its conversations.">
+        <PanelRow label="Columns" description="All conversations side by side.">
+          <input type="radio" name="layout" checked={layout === 'columns'} onChange={() => setLayout('columns')} className="size-4 accent-foreground" />
+        </PanelRow>
+        <PanelRow label="Focus" description="One conversation, full width.">
+          <input type="radio" name="layout" checked={layout === 'focus'} onChange={() => setLayout('focus')} className="size-4 accent-foreground" />
+        </PanelRow>
+      </PanelSection>
+      <PanelSection title="Sidebars">
+        <PanelRow label="Channels and conversations">
+          <Switch checked={left} onCheckedChange={(v) => setApp((s) => void (s.leftSidebarOpen = v))} />
+        </PanelRow>
+        <PanelRow label="People">
+          <Switch checked={right} onCheckedChange={(v) => setApp((s) => void (s.rightSidebarOpen = v))} />
+        </PanelRow>
+      </PanelSection>
+    </>
+  )
+}
+
+// --- Shortcuts ---------------------------------------------------------------------
+
+function ShortcutList() {
+  return (
+    <PanelSection title="Keyboard shortcuts">
+      {SHORTCUTS.map((s) => (
+        <PanelRow key={s.keys} label={s.action}>
+          <Kbd>{s.keys}</Kbd>
+        </PanelRow>
+      ))}
+    </PanelSection>
+  )
+}
+
+// --- Organizations -----------------------------------------------------------------
+
+function Organizations() {
+  const accounts = useApp((s) => s.accounts)
+  return (
+    <>
+      <PanelSection title="Organizations" description="Zoop stays connected to each of them.">
+        {accounts.map((a) => (
+          <PanelRow key={a.id} label={a.realmName} description={`${a.email} · ${new URL(a.realmUrl).host}`}>
+            <RealmIcon src={a.realmIcon} name={a.realmName} className="order-first size-6" />
+            <Button variant="ghost" size="sm" onClick={() => void signOut(a.id)}>
+              <LogOut />
+              Sign out
+            </Button>
+          </PanelRow>
+        ))}
+      </PanelSection>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          closePanels()
+          setApp((s) => void (s.addingAccount = true))
+        }}
+      >
+        <Plus />
+        Add organization
+      </Button>
+    </>
+  )
+}

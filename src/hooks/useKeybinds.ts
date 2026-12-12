@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { openPanel } from '@/components/panels/panel-store'
 import { focusColumnComposer, getDisplayedOrder } from '@/lib/column-focus'
 import { hasMod } from '@/lib/platform'
 import {
@@ -20,6 +21,7 @@ import { viewOrder } from '@/state/subscriptions'
  * - Mod+Alt+↑/↓    previous or next channel (Direct messages come first)
  * - Mod+K, Mod+F   command palette: search, actions, go to a view
  * - Mod+1…9        switch organization
+ * - Mod+,          settings
  * - Mod+\          toggle the left sidebar
  * - Mod+Shift+\    toggle the right sidebar
  */
@@ -59,6 +61,12 @@ export function useKeybinds(): void {
       if ((e.code === 'KeyK' || e.code === 'KeyF') && !e.shiftKey) {
         e.preventDefault()
         setApp((s) => void (s.paletteOpen = !s.paletteOpen))
+        return
+      }
+
+      if (e.code === 'Comma' && !e.shiftKey) {
+        e.preventDefault()
+        openPanel({ kind: 'settings', section: 'notifications' })
         return
       }
 

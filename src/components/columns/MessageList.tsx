@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { actionsFor, runAction } from '@/actions/registry'
 import type { Target } from '@/actions/types'
 import { openMenu } from '@/components/ContextMenuHost'
+import { openPanel } from '@/components/panels/panel-store'
 import { clientFor } from '@/state/actions'
 import { glyphForCode } from '@/state/emoji'
 import { toggleReaction } from '@/state/message-ops'
@@ -312,17 +313,27 @@ const MessageRow = memo(function MessageRow(props: {
             {formatTime(m.timestamp).replace(/\s?[AP]M$/i, '')}
           </span>
         ) : (
-          <span data-ctx="user" data-user-id={m.sender_id}>
+          <button
+            data-ctx="user"
+            data-user-id={m.sender_id}
+            aria-label={`View ${name}'s profile`}
+            onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
+          >
             <UserAvatar src={avatarUrl} name={name} className="mt-0.5" />
-          </span>
+          </button>
         )}
       </div>
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="flex items-baseline gap-2">
-            <span data-ctx="user" data-user-id={m.sender_id} className="truncate text-[13px] font-medium">
+            <button
+              data-ctx="user"
+              data-user-id={m.sender_id}
+              onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
+              className="truncate text-[13px] font-medium hover:underline"
+            >
               {name}
-            </span>
+            </button>
             <StatusEmoji accountId={accountId} userId={m.sender_id} className="self-center" />
             <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatTime(m.timestamp)}</span>
             {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}

@@ -20,11 +20,14 @@ import {
   SmilePlus,
   Star,
   Trash2,
+  Settings,
   Type,
+  UserRound,
   VolumeX,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ui } from '@/components/dialogs/ui'
+import { openPanel } from '@/components/panels/panel-store'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { insertIntoComposer } from '@/lib/composer-registry'
 import {
@@ -315,6 +318,13 @@ const subOf = (t: TargetOf<'channel'>) => session(t.accountId)?.subscriptions[t.
 
 const channelActions = [
   defineAction({
+    id: 'channel.settings',
+    kind: 'channel',
+    label: 'Channel settings…',
+    icon: Settings,
+    run: (t) => openPanel({ kind: 'channel', accountId: t.accountId, streamId: t.streamId }),
+  }),
+  defineAction({
     id: 'channel.read',
     kind: 'channel',
     label: 'Mark channel as read',
@@ -353,6 +363,13 @@ const channelActions = [
 // --- User --------------------------------------------------------------------------
 
 const userActions = [
+  defineAction({
+    id: 'user.profile',
+    kind: 'user',
+    label: 'View profile',
+    icon: UserRound,
+    run: (t) => openPanel({ kind: 'user', accountId: t.accountId, userId: t.userId }),
+  }),
   defineAction({
     id: 'user.dm',
     kind: 'user',

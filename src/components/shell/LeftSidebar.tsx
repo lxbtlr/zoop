@@ -10,6 +10,7 @@ import {
   Pin,
   Plus,
   Search,
+  Settings,
   SmilePlus,
   Users,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { ui } from '@/components/dialogs/ui'
+import { openPanel } from '@/components/panels/panel-store'
 import { clientFor, ensureMessages, ensureTopics, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
 import { computeStrip, viewEntries } from '@/state/strip'
 import { dmKey } from '@/state/narrow'
@@ -138,6 +140,11 @@ function OrgSwitcher({ account }: { account: Account }) {
           )
         })}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openPanel({ kind: 'settings', section: 'notifications' })}>
+          <Settings />
+          Settings…
+          <DropdownMenuShortcut>{modKey},</DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void setStatusText(account.id)}>
           <MessageCircle />
           Set status…

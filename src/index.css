@@ -177,4 +177,6 @@
   & th, & td { @apply border px-2 py-1; }
   & hr { @apply my-2 border-border; }
   & .katex-display { @apply overflow-x-auto; }
+  /* Search matches, from the server's match_content. */
+  & .highlight { @apply rounded-sm bg-amber-400/25 text-amber-100; }
 }

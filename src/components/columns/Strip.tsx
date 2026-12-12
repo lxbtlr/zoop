@@ -1,13 +1,14 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
 import { SortableContext, arrayMove, horizontalListSortingStrategy } from '@dnd-kit/sortable'
-import { Hash, Lock, MessagesSquare, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useStrip } from '@/hooks/useStrip'
 import { setDisplayedOrder } from '@/lib/column-focus'
 import { modKey } from '@/lib/platform'
-import { ensureTopics, setDraftOpen, setPinnedOrder, unpinColumn } from '@/state/actions'
+import { viewMeta } from '@/lib/view-meta'
+import { ensureRecent, ensureTopics, setDraftOpen, setPinnedOrder, unpinColumn } from '@/state/actions'
 import type { StripEntry } from '@/state/strip'
 import { setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
@@ -16,8 +17,9 @@ import { StripColumn } from './StripColumn'
 /** The main panel: a header for the selected view and its columns. */
 export function Strip({ account }: { account: Account }) {
   const view = useApp((s) => s.activeView[account.id] ?? null)
+  const session = useApp((s) => s.sessions[account.id])
   const streamId = viewStreamId(view)
-  const sub = useApp((s) => (streamId == null ? undefined : s.sessions[account.id]?.subscriptions[streamId]))
+  const sub = streamId == null ? undefined : session?.subscriptions[streamId]
 
   if (!view || (streamId !== null && !sub)) {
     return (
@@ -31,21 +33,23 @@ export function Strip({ account }: { account: Account }) {
     )
   }
 
-  const Icon = streamId === null ? MessagesSquare : sub?.invite_only ? Lock : Hash
-  const name = streamId === null ? 'Direct messages' : sub!.name
+  const meta = viewMeta(view, session)
+  const canCompose = streamId !== null || view === 'dm'
   return (
     <div className="relative flex h-full flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
-        <Icon className="size-4 shrink-0" style={{ color: sub?.color }} strokeWidth={2.25} />
-        <span className="truncate font-medium">{name}</span>
+        <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
+        <span className="truncate font-medium">{meta.title}</span>
         <ColumnCount accountId={account.id} view={view} />
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setDraftOpen(account.id, true)}>
-          <Plus />
-          {streamId === null ? 'New message' : 'New topic'}
-        </Button>
+        {canCompose && (
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setDraftOpen(account.id, true)}>
+            <Plus />
+            {streamId === null ? 'New message' : 'New topic'}
+          </Button>
+        )}
       </header>
 
-      <Columns key={view} account={account} view={view} streamName={sub?.name} color={sub?.color} />
+      <Columns key={view} account={account} view={view} streamName={sub?.name} />
     </div>
   )
 }
@@ -53,9 +57,11 @@ export function Strip({ account }: { account: Account }) {
 function ColumnCount({ accountId, view }: { accountId: string; view: ViewKey }) {
   const streamId = viewStreamId(view)
   const count = useApp((s) =>
-    streamId === null
-      ? Object.keys(s.sessions[accountId]?.dms ?? {}).length
-      : s.sessions[accountId]?.topics[streamId]?.list.length,
+    streamId !== null
+      ? s.sessions[accountId]?.topics[streamId]?.list.length
+      : view === 'dm'
+        ? Object.keys(s.sessions[accountId]?.dms ?? {}).length
+        : undefined,
   )
   if (!count) return null
   const noun = streamId === null ? 'conversation' : 'topic'
@@ -69,7 +75,7 @@ function ColumnCount({ accountId, view }: { accountId: string; view: ViewKey }) 
 /** Keeps a dragged column on the horizontal axis. */
 const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })
 
-function Columns(props: { account: Account; view: ViewKey; streamName?: string; color?: string }) {
+function Columns(props: { account: Account; view: ViewKey; streamName?: string }) {
   const { account, view } = props
   const streamId = viewStreamId(view)
   const status = useApp((s) => s.sessions[account.id]?.status)
@@ -80,7 +86,19 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string; 
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
   const [pointerInside, setPointerInside] = useState(false)
   const [focusInside, setFocusInside] = useState(false)
-  const entries = useStrip(account.id, view, pointerInside || focusInside)
+  // The inbox holds conversations that were shown, so that reading one does
+  // not remove its column while the view is open.
+  const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set())
+  const entries = useStrip(account.id, view, pointerInside || focusInside, view === 'inbox' ? held : undefined)
+  const subscriptions = useApp((s) => s.sessions[account.id]?.subscriptions)
+
+  if (view === 'inbox' && entries.some((e) => !held.has(e.key))) {
+    setHeld(new Set([...held, ...entries.map((e) => e.key)]))
+  }
+
+  useEffect(() => {
+    if (view === 'recent' && status === 'live') void ensureRecent(account.id)
+  }, [view, status, account.id])
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   useEffect(() => {
@@ -124,7 +142,8 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string; 
               <StripColumn
                 account={account}
                 entry={entry}
-                color={props.color}
+                color={subscriptions?.[entry.narrow.kind === 'stream' ? entry.narrow.streamId : -1]?.color}
+                showChannel={streamId === null && entry.streamId !== undefined}
                 focused={entry.key === focusedKey}
                 scrollRoot={scrollRoot}
               />
@@ -134,11 +153,13 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string; 
       </DndContext>
       {entries.length === 0 && !draftOpen && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-          <p>{streamId === null ? 'No conversations yet.' : 'No topics in this channel yet.'}</p>
-          <Button variant="outline" size="sm" onClick={() => setDraftOpen(account.id, true)}>
-            <Plus />
-            {streamId === null ? 'New message' : 'Start a topic'}
-          </Button>
+          <p>{emptyText(view)}</p>
+          {(streamId !== null || view === 'dm') && (
+            <Button variant="outline" size="sm" onClick={() => setDraftOpen(account.id, true)}>
+              <Plus />
+              {streamId === null ? 'New message' : 'Start a topic'}
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -165,6 +186,13 @@ function applyDrop(accountId: string, entries: StripEntry[], activeKey: string, 
   } else if (entries.find((e) => e.key === activeKey)?.pinned) {
     unpinColumn(accountId, activeKey)
   }
+}
+
+function emptyText(view: ViewKey): string {
+  if (view === 'inbox') return 'You have no unread messages.'
+  if (view === 'recent') return 'No recent conversations.'
+  if (view === 'dm') return 'No conversations yet.'
+  return 'No topics in this channel yet.'
 }
 
 function StripSkeleton() {

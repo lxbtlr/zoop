@@ -15,10 +15,15 @@ type Snapshot = { view: ViewKey; keys: string[] }
  * actions at once. Columns that are new while frozen go in after the pinned
  * columns. Entry data (unread counts, titles) stays live.
  */
-export function useStrip(accountId: string, view: ViewKey, frozen: boolean): StripEntry[] {
+export function useStrip(
+  accountId: string,
+  view: ViewKey,
+  frozen: boolean,
+  keep?: ReadonlySet<string>,
+): StripEntry[] {
   const session = useApp((s) => s.sessions[accountId])
   const prefs = useApp((s) => s.columnPrefs[accountId]?.[view] ?? NO_PREFS)
-  const computed = useMemo(() => computeStrip(session, view, prefs), [session, view, prefs])
+  const computed = useMemo(() => computeStrip(session, view, prefs, keep), [session, view, prefs, keep])
 
   // Take the snapshot during render, when the frozen state changes.
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)

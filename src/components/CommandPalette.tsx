@@ -1,5 +1,5 @@
-import { Hash, Lock, MessagesSquare } from 'lucide-react'
-import { useMemo } from 'react'
+import { Hash, Lock, MessagesSquare, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { actionsFor, labelFor, runAction } from '@/actions/registry'
 import { targetOf } from '@/actions/resolve'
 import type { Target } from '@/actions/types'
@@ -13,12 +13,13 @@ import {
   CommandList,
   CommandShortcut,
 } from '@/components/ui/command'
+import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
 import { selectView } from '@/state/actions'
 import { dmUnread, setApp, streamUnread, streamView, useApp, useSession, type Account, type ViewKey } from '@/state/store'
 
 /**
- * ⌘K: the actions of the focused column, then navigation to Direct messages
- * and channels.
+ * ⌘K: a message search for the typed text, the actions of the focused
+ * column, then navigation to views and channels.
  */
 export function CommandPalette({ account }: { account: Account }) {
   const open = useApp((s) => s.paletteOpen)
@@ -29,7 +30,11 @@ export function CommandPalette({ account }: { account: Account }) {
     [subscriptions],
   )
 
-  const setOpen = (value: boolean) => setApp((s) => void (s.paletteOpen = value))
+  const [query, setQuery] = useState('')
+  const setOpen = (value: boolean) => {
+    setApp((s) => void (s.paletteOpen = value))
+    if (!value) setQuery('')
+  }
 
   // The focused column, resolved through its header like a right-click would.
   const focused: Target | null = useMemo(() => {
@@ -49,9 +54,19 @@ export function CommandPalette({ account }: { account: Account }) {
   return (
     <CommandDialog open={open} onOpenChange={setOpen} title="Command palette" description="Run an action or go to a channel">
       <Command>
-        <CommandInput placeholder="Type a command or a channel…" />
+        <CommandInput value={query} onValueChange={setQuery} placeholder="Search messages, run a command, or go to a channel…" />
         <CommandList>
           <CommandEmpty>Nothing found.</CommandEmpty>
+          {query.trim() && (
+            <CommandGroup heading="Search">
+              {/* Always shown: the query itself is the search, whatever the fuzzy match says. */}
+              <CommandItem forceMount value={`search ${query}`} onSelect={() => go(`search:${query.trim()}`)}>
+                <Search />
+                Search messages for “{query.trim()}”
+                <CommandShortcut>↵</CommandShortcut>
+              </CommandItem>
+            </CommandGroup>
+          )}
           {focused && (
             <CommandGroup heading={columnTitle}>
               {actionsFor(focused).map((a) => {
@@ -75,6 +90,15 @@ export function CommandPalette({ account }: { account: Account }) {
             </CommandGroup>
           )}
           <CommandGroup heading="Go to">
+            {FIXED_VIEWS.map((view) => {
+              const meta = viewMeta(view, session)
+              return (
+                <CommandItem key={view} value={`${meta.title} ${view}`} onSelect={() => go(view)}>
+                  <meta.icon />
+                  {meta.title}
+                </CommandItem>
+              )
+            })}
             <CommandItem value="Direct messages dm" onSelect={() => go('dm')}>
               <MessagesSquare />
               Direct messages

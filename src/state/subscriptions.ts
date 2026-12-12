@@ -35,9 +35,9 @@ export function channelGroups(
   return groups
 }
 
-/** Every view in sidebar order: DMs, then channels. Muted channels come last in their group. */
+/** Every view in sidebar order: fixed views, DMs, then channels. Muted channels come last in their group. */
 export function viewOrder(session: Session | undefined): ViewKey[] {
-  const order: ViewKey[] = ['dm']
+  const order: ViewKey[] = ['inbox', 'recent', 'mentions', 'starred', 'dm']
   for (const g of channelGroups(session?.subscriptions, session?.folders)) {
     const sorted = [...g.subs].sort((a, b) => Number(a.is_muted) - Number(b.is_muted))
     for (const s of sorted) order.push(streamView(s.stream_id))

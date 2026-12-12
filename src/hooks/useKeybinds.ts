@@ -18,7 +18,7 @@ import { viewOrder } from '@/state/subscriptions'
  * - Mod+Shift+←/→  move the focused column (pins it if it is not pinned)
  * - Mod+.          collapse the focused column
  * - Mod+Alt+↑/↓    previous or next channel (Direct messages come first)
- * - Mod+K          go to a channel
+ * - Mod+K, Mod+F   command palette: search, actions, go to a view
  * - Mod+1…9        switch organization
  * - Mod+\          toggle the left sidebar
  * - Mod+Shift+\    toggle the right sidebar
@@ -56,7 +56,7 @@ export function useKeybinds(): void {
         return
       }
 
-      if (e.code === 'KeyK' && !e.shiftKey) {
+      if ((e.code === 'KeyK' || e.code === 'KeyF') && !e.shiftKey) {
         e.preventDefault()
         setApp((s) => void (s.paletteOpen = !s.paletteOpen))
         return

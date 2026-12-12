@@ -34,6 +34,7 @@ import {
   openDm,
   pinColumn,
   revealColumn,
+  selectView,
   setCollapsed,
   unpinColumn,
 } from '@/state/actions'
@@ -54,8 +55,8 @@ import {
   toggleResolved,
   toggleStar,
 } from '@/state/message-ops'
-import { dmKey, dmParticipants, topicKey } from '@/state/narrow'
-import { topicPolicy, useApp } from '@/state/store'
+import { convKeyOfMessage, dmKey, dmParticipants, topicKey } from '@/state/narrow'
+import { isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
 import { defineAction, type Action, type Target, type TargetKind, type TargetOf } from './types'
 
 const session = (accountId: string) => useApp.getState().sessions[accountId]
@@ -74,11 +75,23 @@ export async function runAction<K extends TargetKind>(action: Action<K>, target:
   }
 }
 
-/** The column key of a message: its topic key, or its DM key. */
+/**
+ * The column of a message's conversation in the active view. When the
+ * active view cannot show that conversation, the conversation's own view
+ * opens.
+ */
 function columnKeyOf(accountId: string, t: TargetOf<'message'>): string {
   const m = t.message
-  if (m.type === 'stream') return topicKey(m.subject)
-  return dmKey(dmParticipants(m, session(accountId)?.userId ?? 0))
+  const state = useApp.getState()
+  const selfId = session(accountId)?.userId ?? 0
+  const view = state.activeView[accountId]
+  if (view && isCrossView(view)) return convKeyOfMessage(m, selfId)
+  if (m.type === 'stream' && m.stream_id !== undefined) {
+    if (view !== streamView(m.stream_id)) selectView(accountId, streamView(m.stream_id))
+    return topicKey(m.subject)
+  }
+  if (view !== 'dm') selectView(accountId, 'dm')
+  return dmKey(dmParticipants(m, selfId))
 }
 
 /** The stream and topic of a stream column, or null for a DM column. */
@@ -192,7 +205,12 @@ const columnActions = [
     run: async (t) => {
       const s = session(t.accountId)
       const n = t.entry.narrow
-      const ids = n.kind === 'dm' ? s?.unreadDm[t.entry.key] : s?.unread[n.streamId]?.[t.entry.key]
+      const ids =
+        n.kind === 'dm'
+          ? s?.unreadDm[dmKey(n.userIds)]
+          : n.kind === 'stream' && n.topic !== undefined
+            ? s?.unread[n.streamId]?.[topicKey(n.topic)]
+            : undefined
       if (ids?.length) await clientFor(t.accountId)?.markRead(ids)
     },
   }),
@@ -238,13 +256,13 @@ const columnActions = [
     kind: 'column',
     label: (t) => {
       const st = streamTopic(t)!
-      return topicPolicy(session(t.accountId), st.streamId, t.entry.key) === 3 ? 'Unfollow topic' : 'Follow topic'
+      return topicPolicy(session(t.accountId), st.streamId, topicKey(st.topic)) === 3 ? 'Unfollow topic' : 'Follow topic'
     },
     icon: Bell,
     when: (t) => streamTopic(t) !== null,
     run: (t) => {
       const st = streamTopic(t)!
-      const followed = topicPolicy(session(t.accountId), st.streamId, t.entry.key) === 3
+      const followed = topicPolicy(session(t.accountId), st.streamId, topicKey(st.topic)) === 3
       return setTopicVisibility(t.accountId, st.streamId, st.topic, followed ? 0 : 3).then(() => {})
     },
   }),
@@ -253,13 +271,13 @@ const columnActions = [
     kind: 'column',
     label: (t) => {
       const st = streamTopic(t)!
-      return topicPolicy(session(t.accountId), st.streamId, t.entry.key) === 1 ? 'Unmute topic' : 'Mute topic'
+      return topicPolicy(session(t.accountId), st.streamId, topicKey(st.topic)) === 1 ? 'Unmute topic' : 'Mute topic'
     },
     icon: BellOff,
     when: (t) => streamTopic(t) !== null,
     run: (t) => {
       const st = streamTopic(t)!
-      const muted = topicPolicy(session(t.accountId), st.streamId, t.entry.key) === 1
+      const muted = topicPolicy(session(t.accountId), st.streamId, topicKey(st.topic)) === 1
       return setTopicVisibility(t.accountId, st.streamId, st.topic, muted ? 0 : 1).then(() => {})
     },
   }),
@@ -268,6 +286,7 @@ const columnActions = [
     kind: 'column',
     label: (t) => (t.entry.pinned ? 'Unpin column' : 'Pin column'),
     icon: Pin,
+    when: (t) => t.entry.narrow.kind !== 'feed',
     run: (t) => (t.entry.pinned ? unpinColumn(t.accountId, t.entry.key) : pinColumn(t.accountId, t.entry.key)),
   }),
   defineAction({
@@ -276,6 +295,7 @@ const columnActions = [
     label: (t) => (t.entry.collapsed ? 'Expand column' : 'Collapse column'),
     icon: ChevronsLeft,
     shortcut: '⌘.',
+    when: (t) => t.entry.narrow.kind !== 'feed',
     run: (t) => setCollapsed(t.accountId, t.entry.key, !t.entry.collapsed),
   }),
   defineAction({
@@ -283,6 +303,7 @@ const columnActions = [
     kind: 'column',
     label: 'Hide column',
     icon: EyeOff,
+    when: (t) => t.entry.narrow.kind !== 'feed',
     run: (t) => hideColumn(t.accountId, t.entry.key),
   }),
 ]

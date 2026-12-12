@@ -24,7 +24,9 @@ import {
   useSession,
   type Account,
   type Session,
+  type ViewKey,
 } from '@/state/store'
+import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
 import { channelGroups } from '@/state/subscriptions'
 import type { Subscription } from '@/zulip/types'
 import { RealmIcon, UserAvatar } from './Identity'
@@ -134,6 +136,7 @@ function ChannelList({ account, session }: { account: Account; session: Session 
 
   return (
     <nav className="-mr-1 flex-1 space-y-3 overflow-y-auto pr-1">
+      <FixedViews accountId={account.id} session={session} activeView={activeView ?? null} />
       <DmSection account={account} session={session} collapsed={isCollapsed('dm')} active={activeView === 'dm'} />
       {groups.map((g) => {
         const unmuted = g.subs.filter((s) => !s.is_muted)
@@ -168,6 +171,39 @@ function ChannelList({ account, session }: { account: Account; session: Session 
         )
       })}
     </nav>
+  )
+}
+
+/** Inbox, Recent conversations, Mentions and Starred, with their counts. */
+function FixedViews(props: { accountId: string; session: Session; activeView: ViewKey | null }) {
+  const { session } = props
+  const counts: Partial<Record<ViewKey, number>> = {
+    inbox: unreadTotal(session),
+    mentions: session.unreadMentions.length,
+    starred: session.starred.length,
+  }
+  return (
+    <div className="space-y-px">
+      {FIXED_VIEWS.map((view) => {
+        const meta = viewMeta(view, session)
+        const count = counts[view] ?? 0
+        const active = props.activeView === view
+        return (
+          <button
+            key={view}
+            onClick={() => selectView(props.accountId, view)}
+            className={cn(
+              'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              active && 'bg-foreground/10 font-medium text-foreground',
+            )}
+          >
+            <meta.icon className="size-4 shrink-0" />
+            <span className="truncate">{meta.title}</span>
+            {count > 0 && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

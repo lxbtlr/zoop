@@ -11,8 +11,8 @@ import { openMenu } from '@/components/ContextMenuHost'
 import { clientFor } from '@/state/actions'
 import { glyphForCode } from '@/state/emoji'
 import { toggleReaction } from '@/state/message-ops'
-import { parseNarrowKey } from '@/state/narrow'
-import { useApp } from '@/state/store'
+import { convKeyOfMessage, dmParticipants, parseNarrowKey } from '@/state/narrow'
+import { dmTitle, useApp } from '@/state/store'
 import type { NarrowState } from '@/state/store'
 import type { Message, Reaction, User } from '@/zulip/types'
 
@@ -33,6 +33,11 @@ type Props = {
   messages: Record<number, Message>
   users: Record<number, User>
   onLoadOlder: () => void
+  /**
+   * Feed mode: messages from many conversations. A header names each
+   * conversation and opens it; `highlight` shows search matches.
+   */
+  feed?: { highlight: boolean; onOpen: (convKey: string) => void }
 }
 
 export function MessageList(props: Props) {
@@ -132,11 +137,20 @@ export function MessageList(props: Props) {
           {items.map((m, i) => {
             const before = items[i - 1]
             const newDay = !before || !sameDay(before.timestamp, m.timestamp)
+            const conv = props.feed ? convKeyOfMessage(m, selfId) : ''
+            const newConv = !!props.feed && (!before || newDay || convKeyOfMessage(before, selfId) !== conv)
             const grouped =
-              !!before && !newDay && before.sender_id === m.sender_id && m.timestamp - before.timestamp < GROUP_WINDOW_S
+              !!before &&
+              !newDay &&
+              !newConv &&
+              before.sender_id === m.sender_id &&
+              m.timestamp - before.timestamp < GROUP_WINDOW_S
             return (
               <div key={m.id}>
                 {newDay && <DayDivider timestamp={m.timestamp} />}
+                {newConv && (
+                  <ConversationHeader accountId={props.accountId} message={m} onOpen={() => props.feed!.onOpen(conv)} />
+                )}
                 <MessageRow
                   accountId={props.accountId}
                   narrowKey={props.narrowKey}
@@ -144,6 +158,7 @@ export function MessageList(props: Props) {
                   sender={users[m.sender_id]}
                   grouped={grouped}
                   realmUrl={realmUrl}
+                  highlight={props.feed?.highlight ?? false}
                 />
               </div>
             )
@@ -164,6 +179,35 @@ export function MessageList(props: Props) {
   )
 }
 
+/** Names the conversation of the messages below it, in a feed. A click opens it. */
+function ConversationHeader(props: { accountId: string; message: Message; onOpen: () => void }) {
+  const m = props.message
+  const sub = useApp((s) => (m.stream_id === undefined ? undefined : s.sessions[props.accountId]?.subscriptions[m.stream_id]))
+  const session = useApp((s) => s.sessions[props.accountId])
+  const label =
+    m.type === 'stream'
+      ? null
+      : `Direct message with ${dmTitle(session, dmParticipants(m, session?.userId ?? 0))}`
+  return (
+    <button
+      onClick={props.onOpen}
+      title="Open this conversation as a column"
+      className="mx-3 mt-3 mb-0.5 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[12px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+    >
+      {label ?? (
+        <>
+          <span className="shrink-0 font-medium" style={{ color: sub?.color }}>
+            #
+          </span>
+          <span className="shrink-0 font-medium">{sub?.name}</span>
+          <span className="shrink-0">›</span>
+          <span className={cn('truncate', m.subject === '' && 'italic')}>{m.subject || 'general chat'}</span>
+        </>
+      )}
+    </button>
+  )
+}
+
 function DayDivider({ timestamp }: { timestamp: number }) {
   return (
     <div className="flex items-center gap-3 px-4 pt-4 pb-1">
@@ -181,9 +225,12 @@ const MessageRow = memo(function MessageRow(props: {
   sender: User | undefined
   grouped: boolean
   realmUrl: string
+  /** Shows the server's search highlights, when the message has them. */
+  highlight: boolean
 }) {
   const { message: m, sender, grouped, realmUrl, accountId } = props
-  const html = useMemo(() => sanitizeServerHtml(m.content, realmUrl), [m.content, realmUrl])
+  const source = props.highlight ? (m.match_content ?? m.content) : m.content
+  const html = useMemo(() => sanitizeServerHtml(source, realmUrl), [source, realmUrl])
   const contentRef = useRef<HTMLDivElement>(null)
   const avatar = sender?.avatar_url ?? m.avatar_url
   const avatarUrl = avatar ? new URL(avatar, realmUrl).toString() : null

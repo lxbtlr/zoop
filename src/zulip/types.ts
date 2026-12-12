@@ -98,6 +98,10 @@ export type Message = {
   flags: string[]
   reactions: Reaction[]
   last_edit_timestamp?: number
+  /** Content with search matches highlighted. Present in search results. */
+  match_content?: string
+  /** Topic with search matches highlighted. Present in search results. */
+  match_subject?: string
 }
 
 export type UnreadStreamEntry = {
@@ -121,6 +125,8 @@ export type RegisterResponse = {
   subscriptions: Subscription[]
   unread_msgs: {
     streams: UnreadStreamEntry[]
+    /** Unread messages that mention the user. */
+    mentions?: number[]
     pms: { other_user_id?: number; sender_id?: number; unread_message_ids: number[] }[]
     huddles: { user_ids_string: string; unread_message_ids: number[] }[]
   }
@@ -130,6 +136,7 @@ export type RegisterResponse = {
   realm_emoji?: Record<string, RealmEmoji>
   max_file_upload_size_mib?: number
   user_topics?: UserTopic[]
+  starred_messages?: number[]
   /** URL of Zulip's Unicode emoji table (`code_to_names`). Feature level 140. */
   server_emoji_data_url?: string
   realm_allow_message_editing?: boolean

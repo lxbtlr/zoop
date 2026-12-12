@@ -9,7 +9,7 @@ import type {
   VisibilityPolicy,
   ZulipEvent,
 } from '@/zulip/types'
-import { dmKey, dmParticipants, matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
+import { dmKey, dmParticipants, isMention, matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
 import { emptySession, type Session } from './store'
 
 /** Builds a fresh session from a /register snapshot. Cached narrows are dropped. */
@@ -32,8 +32,11 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   for (const t of snap.user_topics ?? []) setTopicPolicy(s, t.stream_id, t.topic_name, t.visibility_policy)
 
   for (const entry of snap.unread_msgs.streams) {
+    noteTopicName(s, entry.stream_id, entry.topic)
     for (const id of entry.unread_message_ids) addUnreadId(s, entry.stream_id, entry.topic, id)
   }
+  s.unreadMentions = [...(snap.unread_msgs.mentions ?? [])]
+  s.starred = [...(snap.starred_messages ?? [])]
   for (const pm of snap.unread_msgs.pms ?? []) {
     // `sender_id` is the name of `other_user_id` before feature level 119.
     const other = pm.other_user_id ?? pm.sender_id
@@ -52,7 +55,14 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   return s
 }
 
+/** Remembers the display name of a topic. */
+export function noteTopicName(s: Session, streamId: number, topic: string) {
+  const names = (s.topicNames[streamId] ??= {})
+  names[topicKey(topic)] ??= topic
+}
+
 function setTopicPolicy(s: Session, streamId: number, topic: string, policy: VisibilityPolicy) {
+  noteTopicName(s, streamId, topic)
   const byTopic = (s.userTopics[streamId] ??= {})
   if (policy === 0) delete byTopic[topicKey(topic)]
   else byTopic[topicKey(topic)] = policy
@@ -123,6 +133,20 @@ function refilterNarrows(s: Session) {
   }
 }
 
+/** Adds or drops these messages in a loaded feed after their flags changed. */
+function refreshFeed(s: Session, key: string, ids: number[]) {
+  const narrow = s.narrows[key]
+  if (!narrow) return
+  const spec = parseNarrowKey(key)
+  const keep = new Set(narrow.ids)
+  for (const id of ids) {
+    const m = s.messages[id]
+    if (m && matchesNarrow(m, spec, s.userId)) keep.add(id)
+    else keep.delete(id)
+  }
+  narrow.ids = [...keep].sort((a, b) => a - b)
+}
+
 /** Adds a message to the session and to each loaded narrow it belongs to. */
 function insertMessage(s: Session, m: Message) {
   s.messages[m.id] = m
@@ -142,7 +166,9 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       m.reactions ??= []
       insertMessage(s, m)
       const unread = !m.flags.includes('read')
+      if (unread && isMention(m) && !s.unreadMentions.includes(m.id)) s.unreadMentions.push(m.id)
       if (m.type === 'stream' && m.stream_id !== undefined) {
+        noteTopicName(s, m.stream_id, m.subject)
         touchTopic(s, m.stream_id, m.subject, m.id)
         if (unread) addUnreadId(s, m.stream_id, m.subject, m.id)
       } else if (m.type === 'private') {
@@ -167,6 +193,7 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       if (newTopic === undefined && newStream === undefined) break
 
       const origStream = e.stream_id as number | undefined
+      if (newTopic !== undefined) noteTopicName(s, newStream ?? origStream ?? 0, newTopic)
       for (const mid of ids) {
         const m = s.messages[mid]
         if (!m) continue
@@ -191,6 +218,8 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       for (const id of ids) delete s.messages[id]
       for (const narrow of Object.values(s.narrows)) narrow.ids = narrow.ids.filter((id) => !ids.has(id))
       takeUnread(s, ids)
+      s.unreadMentions = s.unreadMentions.filter((id) => !ids.has(id))
+      s.starred = s.starred.filter((id) => !ids.has(id))
       // A topic can lose its last message.
       markTopicsStale(s, e.stream_id as number | undefined)
       break
@@ -205,14 +234,27 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
         if (e.op === 'add' && !m.flags.includes(flag)) m.flags.push(flag)
         if (e.op === 'remove') m.flags = m.flags.filter((f) => f !== flag)
       }
+      if (flag === 'starred') {
+        const set = new Set(s.starred)
+        for (const id of ids) {
+          if (e.op === 'add') set.add(id)
+          else set.delete(id)
+        }
+        s.starred = [...set]
+        refreshFeed(s, 'feed:starred', ids)
+      }
       if (flag !== 'read') break
       if (e.op === 'add') {
+        const read = new Set(ids)
+        s.unreadMentions = s.unreadMentions.filter((id) => !read.has(id))
         takeUnread(s, new Set(ids))
       } else if (e.op === 'remove') {
         type Detail = { type: string; stream_id?: number; topic?: string; user_ids?: number[] }
         const details = (e.message_details ?? {}) as Record<string, Detail>
         for (const id of ids) {
           const d = details[String(id)]
+          const m = s.messages[id]
+          if (m && isMention(m) && !s.unreadMentions.includes(id)) s.unreadMentions.push(id)
           if (d?.type === 'stream' && d.stream_id !== undefined && d.topic !== undefined) {
             addUnreadId(s, d.stream_id, d.topic, id)
           } else if (d?.type === 'private' && d.user_ids) {

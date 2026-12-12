@@ -54,6 +54,23 @@ function migrate(data: Saved | undefined): Partial<Persisted> {
   return base
 }
 
+/** Column prefs of search views are temporary; they do not go to disk. */
+const searchFreeCache = new WeakMap<object, Persisted['columnPrefs']>()
+function withoutSearchViews(prefs: Persisted['columnPrefs']): Persisted['columnPrefs'] {
+  // The same input gives the same output object, so the change check below stays cheap.
+  let out = searchFreeCache.get(prefs)
+  if (!out) {
+    out = Object.fromEntries(
+      Object.entries(prefs).map(([acct, byView]) => [
+        acct,
+        Object.fromEntries(Object.entries(byView ?? {}).filter(([view]) => !view.startsWith('search:'))),
+      ]),
+    )
+    searchFreeCache.set(prefs, out)
+  }
+  return out
+}
+
 /** Writes the persisted slice to disk each time it changes. */
 export function startPersisting(): () => void {
   let last: Persisted | null = null
@@ -64,7 +81,7 @@ export function startPersisting(): () => void {
       accounts: s.accounts,
       activeAccountId: s.activeAccountId,
       activeView: s.activeView,
-      columnPrefs: s.columnPrefs,
+      columnPrefs: withoutSearchViews(s.columnPrefs),
       collapsedSections: s.collapsedSections,
       leftSidebarOpen: s.leftSidebarOpen,
       rightSidebarOpen: s.rightSidebarOpen,
@@ -83,3 +100,8 @@ export const secrets = {
   get: (account: string) => invoke<string | null>('secret_get', { account }),
   delete: (account: string) => invoke<void>('secret_delete', { account }),
 }
+
+// This module holds live state (connections, the store, the store file).
+// A hot swap would leave that state split between two module copies, so a
+// change to it reloads the page.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

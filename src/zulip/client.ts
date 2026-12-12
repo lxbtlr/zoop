@@ -139,6 +139,7 @@ export class ZulipClient {
       'update_message_flags',
       'recent_private_conversations',
       'user_topic',
+      'starred_messages',
     ]
     const eventTypes = [
       'message',

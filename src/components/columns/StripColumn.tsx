@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Bell, BellOff, ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { registerColumn } from '@/lib/column-focus'
+import { focusColumnComposer, registerColumn } from '@/lib/column-focus'
 import { cn } from '@/lib/utils'
 import {
   ensureNarrow,
@@ -12,6 +12,7 @@ import {
   loadOlder,
   markNarrowRead,
   pinColumn,
+  revealColumn,
   sendTo,
   setCollapsed,
   unpinColumn,
@@ -31,13 +32,16 @@ type Props = {
   account: Account
   entry: StripEntry
   color: string | undefined
+  /** Shows the topic's channel, in views that span channels. */
+  showChannel?: boolean
   focused: boolean
   scrollRoot: HTMLElement | null
 }
 
 /** One column of the strip: a topic or a DM conversation. Collapsed, a vertical tab. */
 export const StripColumn = memo(function StripColumn(props: Props) {
-  const sortable = useSortable({ id: props.entry.key })
+  // The feed column stays first in its view.
+  const sortable = useSortable({ id: props.entry.key, disabled: props.entry.narrow.kind === 'feed' })
   const style = {
     transform: CSS.Translate.toString(sortable.transform),
     transition: sortable.transition,
@@ -132,6 +136,15 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   const onLoadOlder = useCallback(() => void loadOlder(accountId, spec), [accountId, spec])
   const onFocus = useCallback(() => focusColumn(accountId, entry.key), [accountId, entry.key])
   const title = entry.title || 'general chat'
+  const isFeed = spec.kind === 'feed'
+  const channelName = useApp((s) => (entry.streamId === undefined ? undefined : s.sessions[accountId]?.subscriptions[entry.streamId]?.name))
+  const openConversation = useCallback(
+    (convKey: string) => {
+      revealColumn(accountId, convKey)
+      requestAnimationFrame(() => focusColumnComposer(convKey))
+    },
+    [accountId],
+  )
 
   return (
     <section
@@ -158,8 +171,15 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
         {policy === 3 && <Bell className="size-3 shrink-0 text-muted-foreground" aria-label="Followed" />}
         {policy === 1 && <BellOff className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" />}
-        <span className={cn('truncate text-[13px] font-medium', entry.title === '' && 'italic')} title={title}>
-          {title}
+        <span className="flex min-w-0 flex-col leading-tight">
+          {props.showChannel && channelName && (
+            <span className="truncate text-[11px] text-muted-foreground">
+              <span style={{ color: props.color }}>#</span> {channelName}
+            </span>
+          )}
+          <span className={cn('truncate text-[13px] font-medium', entry.title === '' && 'italic')} title={title}>
+            {title}
+          </span>
         </span>
         {entry.unread > 0 && (
           <span className="rounded-full bg-sky-500/15 px-1.5 text-[11px] font-medium text-sky-300 tabular-nums">
@@ -167,7 +187,10 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           </span>
         )}
         <div
-          className="ml-auto flex items-center opacity-0 transition-opacity group-hover/header:opacity-100"
+          className={cn(
+            'ml-auto flex items-center opacity-0 transition-opacity group-hover/header:opacity-100',
+            isFeed && 'hidden',
+          )}
           // Buttons must not start a drag.
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -195,16 +218,19 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         messages={messages ?? EMPTY}
         users={users ?? EMPTY}
         onLoadOlder={onLoadOlder}
+        feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
-      <Composer
-        accountId={accountId}
-        columnKey={entry.key}
-        ref={composerRef}
-        placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
-        onFocus={onFocus}
-        onSend={(content) => sendTo(accountId, spec, content)}
-      />
+      {!isFeed && (
+        <Composer
+          accountId={accountId}
+          columnKey={entry.key}
+          ref={composerRef}
+          placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
+          onFocus={onFocus}
+          onSend={(content) => sendTo(accountId, spec, content)}
+        />
+      )}
     </section>
   )
 }

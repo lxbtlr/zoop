@@ -1,8 +1,9 @@
-import { ChevronsLeft, EyeOff, Hash, Lock, MessagesSquare, Pin } from 'lucide-react'
+import { ChevronsLeft, EyeOff, Pin } from 'lucide-react'
 import { useMemo } from 'react'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
+import { viewMeta } from '@/lib/view-meta'
 import { cn } from '@/lib/utils'
 import { revealColumn } from '@/state/actions'
 import { computeStrip, viewEntries } from '@/state/strip'
@@ -43,7 +44,7 @@ export function RightSidebar({ account }: { account: Account }) {
     )
   }
 
-  const Icon = streamId === null ? MessagesSquare : sub?.invite_only ? Lock : Hash
+  const meta = viewMeta(view, session)
   const open = (key: string) => {
     revealColumn(account.id, key)
     requestAnimationFrame(() => focusColumnComposer(key))
@@ -53,8 +54,8 @@ export function RightSidebar({ account }: { account: Account }) {
     <aside className="flex w-64 shrink-0 flex-col gap-4 overflow-y-auto pr-2 pb-2 pl-1">
       <div className="space-y-2 px-2">
         <div className="flex items-center gap-2 font-medium">
-          <Icon className="size-4" style={{ color: sub?.color }} strokeWidth={2.25} />
-          <span className="truncate">{streamId === null ? 'Direct messages' : sub?.name}</span>
+          <meta.icon className="size-4" style={{ color: meta.color }} strokeWidth={2.25} />
+          <span className="truncate">{meta.title}</span>
         </div>
         {description && (
           <div

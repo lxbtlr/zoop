@@ -1,6 +1,6 @@
 import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
-import { applyEvent, sessionFromSnapshot } from './events'
+import { applyEvent, noteTopicName, sessionFromSnapshot } from './events'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
 import {
@@ -12,16 +12,35 @@ import {
   type Account,
   type AppState,
   type ColumnPrefs,
+  type Session,
   type ViewKey,
 } from './store'
+import type { Message } from '@/zulip/types'
 
 const PAGE_SIZE = 50
+/** Messages that the Recent view loads across all conversations. */
+const RECENT_WINDOW = 400
+
+/** Stores a fetched message and remembers its topic's display name. */
+function storeMessage(sess: Session, m: Message) {
+  sess.messages[m.id] = m
+  if (m.type === 'stream' && m.stream_id !== undefined) noteTopicName(sess, m.stream_id, m.subject)
+}
 
 type Connection = { client: ZulipClient; queue: EventQueue }
 const connections = new Map<string, Connection>()
 
 export function clientFor(accountId: string): ZulipClient | undefined {
   return connections.get(accountId)?.client
+}
+
+/** The signed-in user of an account, for narrows such as `sender:me`. */
+function selfOf(accountId: string): { id: number; email: string } {
+  const state = useApp.getState()
+  return {
+    id: state.sessions[accountId]?.userId ?? 0,
+    email: state.accounts.find((a) => a.id === accountId)?.email ?? '',
+  }
 }
 
 export const accountIdOf = (realmUrl: string, email: string) => `${email}@@${realmUrl}`
@@ -181,13 +200,14 @@ export async function ensureNarrow(accountId: string, spec: NarrowSpec): Promise
   const session = useApp.getState().sessions[accountId]
   if (!client || session?.status !== 'live' || session.narrows[key]) return
   const selfId = session.userId
+  const self = selfOf(accountId)
 
   setApp((s) => {
     s.sessions[accountId].narrows[key] = { ids: [], foundOldest: false, foundNewest: false, loading: true }
   })
   try {
     const res = await client.getMessages({
-      narrow: toApiNarrow(spec, selfId),
+      narrow: toApiNarrow(spec, self),
       anchor: 'newest',
       numBefore: PAGE_SIZE,
       numAfter: 0,
@@ -196,7 +216,7 @@ export async function ensureNarrow(accountId: string, spec: NarrowSpec): Promise
       const sess = s.sessions[accountId]
       const narrow = sess?.narrows[key]
       if (!narrow) return // The session re-registered during the request.
-      for (const m of res.messages) sess.messages[m.id] = m
+      for (const m of res.messages) storeMessage(sess, m)
       // Events that arrived during the request are in `messages` but not in
       // this narrow, because the narrow was not at the newest message yet.
       const newest = res.messages.at(-1)?.id ?? 0
@@ -234,7 +254,7 @@ export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<vo
   })
   try {
     const res = await client.getMessages({
-      narrow: toApiNarrow(spec, session.userId),
+      narrow: toApiNarrow(spec, selfOf(accountId)),
       anchor,
       numBefore: PAGE_SIZE,
       numAfter: 0,
@@ -243,7 +263,7 @@ export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<vo
       const sess = s.sessions[accountId]
       const n = sess?.narrows[key]
       if (!n) return
-      for (const m of res.messages) sess.messages[m.id] = m
+      for (const m of res.messages) storeMessage(sess, m)
       n.ids = mergeIds(
         n.ids,
         res.messages.map((m) => m.id),
@@ -266,6 +286,7 @@ export async function sendTo(accountId: string, spec: NarrowSpec, content: strin
   const client = clientFor(accountId)
   const session = useApp.getState().sessions[accountId]
   if (!client || !session) throw new Error('Not connected')
+  if (spec.kind === 'feed') throw new Error('A feed has no recipient')
   if (spec.kind === 'stream') {
     await client.sendStreamMessage(spec.streamId, topic ?? spec.topic ?? '', content)
   } else {
@@ -284,7 +305,9 @@ export function markNarrowRead(accountId: string, spec: NarrowSpec): void {
   if (!client || !session || !narrow) return
 
   let unreadIds: number[]
-  if (spec.kind === 'dm') {
+  if (spec.kind === 'feed') {
+    unreadIds = [...Object.values(session.unread).flatMap((t) => Object.values(t).flat()), ...Object.values(session.unreadDm).flat()]
+  } else if (spec.kind === 'dm') {
     unreadIds = session.unreadDm[dmKey(spec.userIds)] ?? []
   } else {
     const byTopic = session.unread[spec.streamId] ?? {}
@@ -328,11 +351,34 @@ export async function ensureTopics(accountId: string, streamId: number): Promise
       }
       t.list = [...fetched.values()].sort((a, b) => b.maxId - a.maxId)
       t.loading = false
+      for (const x of t.list) noteTopicName(s.sessions[accountId], streamId, x.name)
     })
   } catch {
     setApp((s) => {
       const t = s.sessions[accountId]?.topics[streamId]
       if (t) t.loading = false
+    })
+  }
+}
+
+/** Loads the newest messages of all conversations once per session, for Recent. */
+export async function ensureRecent(accountId: string): Promise<void> {
+  const client = clientFor(accountId)
+  const session = useApp.getState().sessions[accountId]
+  if (!client || session?.status !== 'live' || session.recentLoaded) return
+  setApp((s) => {
+    s.sessions[accountId].recentLoaded = true
+  })
+  try {
+    const res = await client.getMessages({ narrow: [], anchor: 'newest', numBefore: RECENT_WINDOW, numAfter: 0 })
+    setApp((s) => {
+      const sess = s.sessions[accountId]
+      if (sess) for (const m of res.messages) storeMessage(sess, m)
+    })
+  } catch {
+    setApp((s) => {
+      const sess = s.sessions[accountId]
+      if (sess) sess.recentLoaded = false
     })
   }
 }
@@ -453,3 +499,8 @@ export function setDraftOpen(accountId: string, open: boolean): void {
     s.draftOpen[accountId] = open
   })
 }
+
+// This module holds live state (connections, the store, the store file).
+// A hot swap would leave that state split between two module copies, so a
+// change to it reloads the page.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

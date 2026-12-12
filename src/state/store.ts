@@ -14,10 +14,19 @@ export type Account = {
 }
 
 /**
- * What the main panel shows: the topics of one channel (`stream:<id>`), or
- * the direct message conversations (`dm`).
+ * What the main panel shows: the topics of one channel (`stream:<id>`), the
+ * direct message conversations (`dm`), conversations across channels
+ * (`inbox`, `recent`), or a message feed (`mentions`, `starred`,
+ * `search:<query>`) with the conversations opened from it.
  */
-export type ViewKey = `stream:${number}` | 'dm'
+export type ViewKey = `stream:${number}` | 'dm' | 'inbox' | 'recent' | 'mentions' | 'starred' | `search:${string}`
+
+/** Views that show a feed column first. */
+export const isFeedView = (view: ViewKey): view is 'mentions' | 'starred' | `search:${string}` =>
+  view === 'mentions' || view === 'starred' || view.startsWith('search:')
+
+/** Views whose columns come from several channels. */
+export const isCrossView = (view: ViewKey) => view === 'inbox' || view === 'recent' || isFeedView(view)
 
 export const streamView = (streamId: number): ViewKey => `stream:${streamId}`
 export const viewStreamId = (view: ViewKey | null | undefined): number | null =>
@@ -79,6 +88,14 @@ export type Session = {
   unread: Record<number, Record<string, number[]>>
   /** Unread DM ids, by DM key. */
   unreadDm: Record<string, number[]>
+  /** Unread messages that mention the user. */
+  unreadMentions: number[]
+  /** Starred message ids. */
+  starred: number[]
+  /** Display names of topics, by stream id, then by topic key. */
+  topicNames: Record<number, Record<string, string>>
+  /** True after the newest messages of all conversations loaded, for Recent. */
+  recentLoaded: boolean
   topics: Record<number, TopicList>
   /** DM conversations, by DM key. */
   dms: Record<string, DmConversation>
@@ -122,6 +139,10 @@ export const emptySession = (): Session => ({
   userTopics: {},
   unread: {},
   unreadDm: {},
+  unreadMentions: [],
+  starred: [],
+  topicNames: {},
+  recentLoaded: false,
   topics: {},
   dms: {},
   messages: {},
@@ -179,6 +200,10 @@ export function dmUnread(session: Session | undefined): number {
   return n
 }
 
+/** Display name of a topic. Falls back to its key, which is lower case. */
+export const topicName = (session: Session | undefined, streamId: number, key: string): string =>
+  session?.topicNames[streamId]?.[key] ?? key
+
 /** Display name of a DM conversation. */
 export function dmTitle(session: Session | undefined, userIds: number[]): string {
   if (userIds.length === 0) {
@@ -187,3 +212,8 @@ export function dmTitle(session: Session | undefined, userIds: number[]): string
   }
   return userIds.map((id) => session?.users[id]?.full_name ?? `User ${id}`).join(', ')
 }
+
+// This module holds live state (connections, the store, the store file).
+// A hot swap would leave that state split between two module copies, so a
+// change to it reloads the page.
+if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())

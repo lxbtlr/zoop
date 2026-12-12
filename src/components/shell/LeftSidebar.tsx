@@ -561,7 +561,8 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           data-ctx="column"
           data-column-key={e.key}
           className={cn(
-            'flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
+            // Relative: the selection mark below is placed in the row, so it scrolls with it.
+            'relative flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
             e.key === focusedKey && 'text-foreground',
             e.unread > 0 && 'font-medium text-foreground',
             e.unread > 0 && e.key !== focusedKey && UNREAD_ROW,

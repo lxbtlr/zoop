@@ -139,6 +139,12 @@
     @apply bg-shell text-[13px] text-foreground cursor-default select-none;
     font-feature-settings: "cv11", "ss01";
   }
+  /* Controls show the pointer cursor; the rest of the app keeps the arrow. */
+  :is(button, a[href], summary, select, label[for], [role="button"], [role="tab"], [role="menuitem"],
+    [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"],
+    [role="radio"]):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
   /* Thin scrollbars that show only on hover, like native macOS overlay bars. */
   * {
     scrollbar-width: thin;

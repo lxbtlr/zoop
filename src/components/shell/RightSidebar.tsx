@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { VirtualList } from '@/components/VirtualList'
 import { useIsMobile } from '@/lib/mobile'
+import { useRemPx } from '@/lib/text-scale'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { closeDrawer } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
@@ -38,9 +39,9 @@ export function RightSidebar({ account, className }: { account: Account; classNa
 
 // --- People ----------------------------------------------------------------------
 
-/** Height of each row of the people list, headings included. Taller in the mobile layout, for touch. */
-const ROW_HEIGHT = 28
-const MOBILE_ROW_HEIGHT = 36
+/** Height of each row of the people list in rem, headings included. Taller in the mobile layout, for touch. */
+const ROW_REM = 1.75
+const MOBILE_ROW_REM = 2.0625
 
 type Row = { kind: 'heading'; group: PeopleGroup; collapsed: boolean } | { kind: 'person'; userId: number }
 
@@ -51,6 +52,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
   const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const mobile = useIsMobile()
+  const remPx = useRemPx()
   const streamId = viewStreamId(view)
 
   useEffect(() => {
@@ -94,7 +96,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
       />
       <VirtualList
         items={rows}
-        rowHeight={mobile ? MOBILE_ROW_HEIGHT : ROW_HEIGHT}
+        rowHeight={(mobile ? MOBILE_ROW_REM : ROW_REM) * remPx}
         className="-mr-1 min-h-0 flex-1 pr-1"
         getKey={(row) => (row.kind === 'heading' ? `h-${row.group.id}` : row.userId)}
         renderRow={(row) =>

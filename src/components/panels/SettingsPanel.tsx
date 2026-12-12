@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Switch } from '@/components/ui/switch'
 import { SHORTCUTS } from '@/lib/shortcuts'
+import { TEXT_SCALES } from '@/lib/text-scale'
 import { cn } from '@/lib/utils'
 import { clientFor, setLayout, signOut } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
@@ -162,10 +163,28 @@ function PermissionRow() {
 
 function AppearanceSettings() {
   const layout = useApp((s) => s.layout)
+  const textScale = useApp((s) => s.textScale)
   const left = useApp((s) => s.leftSidebarOpen)
   const right = useApp((s) => s.rightSidebarOpen)
   return (
     <>
+      <PanelSection title="Text size" description="The size of text and spacing everywhere in Zoop, on this device.">
+        <div className="flex items-center gap-1 p-2">
+          {TEXT_SCALES.map((scale) => (
+            <button
+              key={scale}
+              onClick={() => setApp((s) => void (s.textScale = scale))}
+              aria-pressed={textScale === scale}
+              className={cn(
+                'flex h-8 flex-1 items-center justify-center rounded-md text-[0.75rem] text-muted-foreground tabular-nums transition-colors hover:bg-foreground/5 hover:text-foreground',
+                textScale === scale && 'bg-foreground/10 font-medium text-foreground',
+              )}
+            >
+              {scale === 1 ? 'Default' : `${scale * 100}%`}
+            </button>
+          ))}
+        </div>
+      </PanelSection>
       <PanelSection title="Layout" description="How a view shows its conversations.">
         <PanelRow label="Columns" description="All conversations side by side.">
           <input type="radio" name="layout" checked={layout === 'columns'} onChange={() => setLayout('columns')} className="size-4 accent-foreground" />

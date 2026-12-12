@@ -195,13 +195,19 @@
   /* Search matches, from the server's match_content. */
   & .highlight { @apply rounded-sm bg-amber-400/25 text-amber-100; }
 }
+/* Text and spacing are in rem: the root font size scales the whole
+   interface. --text-scale is the user's text size setting (see
+   src/lib/text-scale.ts, which also knows these base sizes). */
+html {
+  font-size: calc(16px * var(--text-scale, 1));
+}
+
 /* Mobile layout (see src/lib/mobile.ts). Outside the layers, so that these
    rules win over the utility classes. */
 @media (max-width: 767px) {
-  /* Text and spacing are in rem: a larger root makes the whole interface a
-     little larger, for reading and touch. */
+  /* A larger root for phones, for reading and touch. */
   html {
-    font-size: 17.5px;
+    font-size: calc(17.5px * var(--text-scale, 1));
   }
   /* iOS zooms into text fields with text smaller than 16px. */
   input,

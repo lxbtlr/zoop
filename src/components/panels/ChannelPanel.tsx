@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { errorText, formatDay } from '@/lib/format'
+import { useRemPx } from '@/lib/text-scale'
 import { sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
 import { openZulipTarget } from '@/lib/zulip-links'
@@ -363,11 +364,13 @@ function Personal({ accountId, streamId, session, sub }: Props & { session: Sess
 // --- Subscribers -------------------------------------------------------------------
 
 const RANK = { active: 0, idle: 1, offline: 2 }
-const SUBSCRIBER_ROW = 40
+/** Subscriber row height in rem. */
+const SUBSCRIBER_ROW_REM = 2.5
 const collator = new Intl.Collator()
 
 function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
   const realmUrl = useApp((s) => s.accounts.find((a) => a.id === accountId)?.realmUrl ?? '')
+  const remPx = useRemPx()
 
   useEffect(() => {
     void ensureSubscribers(accountId, streamId)
@@ -425,7 +428,7 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
         {!loaded && <PanelRow label="Loading…" />}
         <VirtualList
           items={subscribers}
-          rowHeight={SUBSCRIBER_ROW}
+          rowHeight={SUBSCRIBER_ROW_REM * remPx}
           getKey={(id) => id}
           // The list scrolls on its own beyond this height.
           className="max-h-[520px]"

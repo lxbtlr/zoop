@@ -176,6 +176,8 @@ export type AppState = {
   activeView: Record<string, ViewKey | null>
   /** Column arrangement, by account id, then by view. */
   columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
+  /** Size of text and spacing, as a factor of the default (see text-scale.ts). */
+  textScale: number
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -267,6 +269,7 @@ export const useApp = create<AppState>()(
     activeView: {},
     columnPrefs: {},
     drafts: {},
+    textScale: 1,
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

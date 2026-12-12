@@ -8,6 +8,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
+import { useTextScale } from '@/lib/text-scale'
 import { useTypeToFocus } from '@/hooks/useTypeToFocus'
 import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
@@ -32,6 +33,7 @@ export default function App() {
     if (signedIn) void promptForNotifications()
   }, [signedIn])
   useKeybinds()
+  useTextScale()
   useTypeToFocus()
 
   return (

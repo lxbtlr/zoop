@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { VirtualList } from '@/components/VirtualList'
 import { Button } from '@/components/ui/button'
 import { errorText } from '@/lib/format'
+import { useRemPx } from '@/lib/text-scale'
 import { cn } from '@/lib/utils'
 import { selectView, setSubscribed } from '@/state/actions'
 import { canToggleSubscription } from '@/state/permissions'
@@ -20,7 +21,8 @@ const FILTERS: { id: ChannelFilter; label: string }[] = [
 
 type Sort = 'name' | 'subscribers' | 'traffic'
 
-const ROW_HEIGHT = 56
+/** Row height in rem. */
+const ROW_REM = 3.5
 const collator = new Intl.Collator()
 
 /** Every channel the user can see, to find, join and leave channels. */
@@ -28,6 +30,7 @@ export function ChannelBrowser({ accountId, filter }: { accountId: string; filte
   const session = useApp((s) => s.sessions[accountId])
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('name')
+  const remPx = useRemPx()
 
   const channels = useMemo(() => {
     if (!session) return []
@@ -88,7 +91,7 @@ export function ChannelBrowser({ accountId, filter }: { accountId: string; filte
       ) : (
         <VirtualList
           items={channels}
-          rowHeight={ROW_HEIGHT}
+          rowHeight={ROW_REM * remPx}
           getKey={(c) => c.stream_id}
           className="min-h-0 flex-1 px-2 py-1"
           renderRow={(c) => <ChannelRow accountId={accountId} session={session} channel={c} />}

@@ -69,6 +69,7 @@ export async function boot(): Promise<void> {
     s.rightSidebarOpen = saved.rightSidebarOpen ?? false
     s.layout = saved.layout ?? 'columns'
     s.drafts = saved.drafts ?? {}
+    s.textScale = saved.textScale ?? 1
     s.hydrated = true
   })
   startPersisting()

@@ -14,7 +14,7 @@ import {
   SmilePlus,
   Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -462,6 +462,9 @@ function ChannelRow(props: {
 
 const NO_PREFS = emptyPrefs()
 
+/** Rows of the full topic list that render at a time. */
+const TOPIC_BATCH = 100
+
 /** The topics of the selected channel: the columns of the strip, or all of them. */
 function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: number }) {
   const view = streamView(streamId)
@@ -469,12 +472,30 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   const prefs = useApp((s) => s.columnPrefs[accountId]?.[view] ?? NO_PREFS)
   const focusedKey = useApp((s) => s.focusedColumn[accountId])
   const [showAll, setShowAll] = useState(false)
+  const [limit, setLimit] = useState(TOPIC_BATCH)
 
   const strip = useMemo(() => computeStrip(session, view, prefs), [session, view, prefs])
   const all = useMemo(() => viewEntries(session, view, prefs), [session, view, prefs])
-  const entries = showAll ? all : strip
+  // The full list renders in batches: a large channel has thousands of topics.
+  const entries = showAll ? all.slice(0, limit) : strip
   const more = all.length - strip.length
+  const hiddenUnread = useMemo(() => {
+    const shown = new Set(strip.map((e) => e.key))
+    return all.reduce((n, e) => (shown.has(e.key) ? n : n + e.unread), 0)
+  }, [all, strip])
   const now = useNow(60_000)
+  const sentinel = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = sentinel.current
+    if (!showAll || !el) return
+    const observer = new IntersectionObserver((records) => {
+      if (records.some((r) => r.isIntersecting)) setLimit((n) => n + TOPIC_BATCH)
+    })
+    // Observing again after each batch reports a sentinel that is still in view.
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [showAll, limit])
 
   // Rows show the age of each topic's newest message; load the ones not in
   // the session yet.
@@ -523,12 +544,17 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           </span>
         </button>
       ))}
+      {showAll && limit < all.length && <div ref={sentinel} className="h-px" />}
       {more > 0 && (
         <button
-          onClick={() => setShowAll(!showAll)}
+          onClick={() => {
+            setShowAll(!showAll)
+            setLimit(TOPIC_BATCH)
+          }}
           className="flex h-6 w-full items-center rounded-md pr-2 pl-8 text-left text-[12px] text-muted-foreground/70 hover:text-foreground"
         >
           {showAll ? 'Show fewer' : `Show all ${all.length}`}
+          {!showAll && hiddenUnread > 0 && <span className="ml-auto text-[11px] tabular-nums">{hiddenUnread}</span>}
         </button>
       )}
     </div>

@@ -23,6 +23,7 @@ import {
   topicConvKey,
   topicKey,
 } from './narrow'
+import { isDraft, original, type Draft } from 'immer'
 import { emptySession, type Session } from './store'
 
 /** Builds a fresh session from a /register snapshot. Cached narrows are dropped. */
@@ -159,19 +160,26 @@ function addUnreadDm(s: Session, key: string, id: number) {
   if (!list.includes(id)) list.push(id)
 }
 
-/** Removes ids from the stream and DM unread indexes. Returns the removed stream entries. */
+/** The state before the current immer update: reads of it make no drafts. */
+const base = <T extends object>(value: T): T => (isDraft(value) ? (original(value as Draft<T>) as T) : value)
+
+/**
+ * Removes ids from the stream and DM unread indexes. Returns the removed
+ * stream entries. The search reads the base state, so that only the lists
+ * that change become drafts: there can be thousands of them.
+ */
 function takeUnread(s: Session, ids: Set<number>): { id: number; streamId: number }[] {
   const taken: { id: number; streamId: number }[] = []
-  for (const [streamId, byTopic] of Object.entries(s.unread)) {
+  for (const [streamId, byTopic] of Object.entries(base(s.unread))) {
     for (const [key, list] of Object.entries(byTopic)) {
       if (!list.some((id) => ids.has(id))) continue
       for (const id of list) if (ids.has(id)) taken.push({ id, streamId: Number(streamId) })
       const rest = list.filter((id) => !ids.has(id))
-      if (rest.length) byTopic[key] = rest
-      else delete byTopic[key]
+      if (rest.length) s.unread[Number(streamId)][key] = rest
+      else delete s.unread[Number(streamId)][key]
     }
   }
-  for (const [key, list] of Object.entries(s.unreadDm)) {
+  for (const [key, list] of Object.entries(base(s.unreadDm))) {
     if (!list.some((id) => ids.has(id))) continue
     const rest = list.filter((id) => !ids.has(id))
     if (rest.length) s.unreadDm[key] = rest

@@ -170,9 +170,10 @@ export function viewEntries(session: Session | undefined, view: ViewKey, prefs: 
 /**
  * The columns of one view, left to right: pinned columns in the user's
  * order, then recent columns newest first. "Recent" means the newest
- * RECENT_COLUMN_COUNT, plus columns with unread messages, plus columns that
- * the user opened explicitly, plus `keep`: columns to hold while the view is
- * open. Feed views show the feed, then pinned and opened conversations.
+ * RECENT_COLUMN_COUNT, plus columns that the user opened explicitly, plus
+ * `keep`: columns to hold while the view is open. Older conversations, read
+ * or unread, are in the sidebar's full topic list. Feed views show the feed,
+ * then pinned and opened conversations.
  */
 export function computeStrip(
   session: Session | undefined,
@@ -210,7 +211,7 @@ export function computeStrip(
     }
     const isRecent = recent < RECENT_COLUMN_COUNT
     if (isRecent) recent++
-    if (isRecent || pulled.has(e.key) || keep.has(e.key) || e.unread > 0) {
+    if (isRecent || pulled.has(e.key) || keep.has(e.key)) {
       out.push(e)
       shown.add(e.key)
     }

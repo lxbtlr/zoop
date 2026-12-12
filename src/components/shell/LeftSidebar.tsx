@@ -325,6 +325,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
               'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
               unread > 0 && 'font-medium text-foreground',
+              unread > 0 && !(props.active && focusedKey === key) && UNREAD_ROW,
             )}
           >
             {c.userIds.length > 1 ? (
@@ -347,7 +348,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             )}
             <span className="truncate">{dmTitle(session, c.userIds)}</span>
             {other && <StatusEmoji accountId={account.id} userId={other.user_id} />}
-            {unread > 0 && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
+            {unread > 0 && <span className={cn('ml-auto text-xs tabular-nums', UNREAD_COUNT)}>{unread}</span>}
           </button>
         )
       })}
@@ -467,12 +468,14 @@ function ChannelRow(props: {
           !active && 'hover:bg-foreground/5',
           active && 'font-medium text-foreground',
           showUnread && 'font-medium text-foreground',
+          // An open channel shows its unread topics in gold instead.
+          showUnread && !active && UNREAD_ROW,
           sub.is_muted && 'opacity-50',
         )}
       >
         <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
         <span className="truncate">{sub.name}</span>
-        {showUnread && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
+        {showUnread && <span className={cn('ml-auto text-xs tabular-nums', active ? 'text-muted-foreground' : UNREAD_COUNT)}>{unread}</span>}
       </button>
       <div
         className={cn('grid transition-[grid-template-rows] ease-out', active ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
@@ -487,6 +490,11 @@ function ChannelRow(props: {
 }
 
 const NO_PREFS = emptyPrefs()
+
+/** A sidebar row with unread messages: a gold tint. The selected row keeps its own color. */
+const UNREAD_ROW = 'bg-amber-400/10 text-amber-50 hover:bg-amber-400/15'
+/** The unread count on a gold row. */
+const UNREAD_COUNT = 'text-amber-200/80'
 
 /** Rows of the full topic list that render at a time. */
 const TOPIC_BATCH = 100
@@ -556,13 +564,14 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
             'flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
             e.key === focusedKey && 'text-foreground',
             e.unread > 0 && 'font-medium text-foreground',
+            e.unread > 0 && e.key !== focusedKey && UNREAD_ROW,
           )}
         >
           {e.key === focusedKey && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
           {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
           <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
-            {e.unread > 0 && <span className="text-muted-foreground">{e.unread}</span>}
+            {e.unread > 0 && <span className={UNREAD_COUNT}>{e.unread}</span>}
             {session.messages[e.maxId] && (
               <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
                 {timeAgo(session.messages[e.maxId].timestamp, now)}

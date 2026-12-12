@@ -245,8 +245,9 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   .message-in {
-    /* Ease-out cubic: fast at first, settling gently. */
-    animation: message-in 350ms cubic-bezier(0.33, 1, 0.68, 1);
+    /* A strong ease-out: fast at first, then slowing down a long way as it
+       settles into place. */
+    animation: message-in 450ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 

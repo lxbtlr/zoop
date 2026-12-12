@@ -1,8 +1,10 @@
-import { ArrowUp, Paperclip } from 'lucide-react'
+import { ArrowUp, LineSquiggle, Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   channelSuggestions,
+  resolveChannel,
+  topicSuggestions,
   emojiSuggestions,
   findTrigger,
   userSuggestions,
@@ -11,7 +13,7 @@ import {
 import { registerComposer } from '@/lib/composer-registry'
 import { isMobileNow, useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
-import { clientFor } from '@/state/actions'
+import { clientFor, ensureTopics } from '@/state/actions'
 import { useApp } from '@/state/store'
 import { getDraft, updateDraft } from '@/state/drafts'
 
@@ -308,7 +310,18 @@ function useAutocomplete(accountId: string) {
       if (!t || !session) return apply([])
       if (t.trigger === '@') apply(userSuggestions(session, t.query, realmUrl))
       else if (t.trigger === '#') apply(channelSuggestions(session, t.query))
-      else
+      else if (t.trigger === '>') {
+        const streamId = resolveChannel(session, t.channel ?? '')
+        if (streamId === null) return apply([])
+        apply(topicSuggestions(session, streamId, t.query))
+        // A channel not opened yet has no topic list: load it, then suggest again.
+        if (!session.topics[streamId]?.list.length) {
+          void ensureTopics(accountId, streamId).then(() => {
+            const fresh = useApp.getState().sessions[accountId]
+            if (id === request.current && fresh) apply(topicSuggestions(fresh, streamId, t.query))
+          })
+        }
+      } else
         void emojiSuggestions(accountId, t.query).then((list) => {
           if (id === request.current) apply(list)
         })
@@ -355,7 +368,13 @@ function SuggestionList(props: {
           )}
         >
           <span className="flex size-5 shrink-0 items-center justify-center text-[0.875rem]" style={{ color: s.color }}>
-            {s.image ? <img src={s.image} alt="" className="size-5 rounded object-cover" /> : s.glyph}
+            {s.image ? (
+              <img src={s.image} alt="" className="size-5 rounded object-cover" />
+            ) : s.icon === 'topic' ? (
+              <LineSquiggle className="size-4" />
+            ) : (
+              s.glyph
+            )}
           </span>
           <span className="truncate">{s.label}</span>
           {s.detail && <span className="ml-auto truncate text-xs text-muted-foreground">{s.detail}</span>}

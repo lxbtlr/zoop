@@ -183,7 +183,7 @@ function ChannelList({ account, session }: { account: Account; session: Session 
   }
 
   return (
-    <nav className="-mr-1 flex-1 space-y-3 overflow-y-auto pr-1">
+    <nav className="-mr-1 flex-1 space-y-2 overflow-y-auto pr-1">
       <FixedViews accountId={account.id} session={session} activeView={activeView ?? null} />
       <DmSection account={account} session={session} collapsed={isCollapsed('dm')} active={activeView === 'dm'} />
       {groups.map((g) => {
@@ -241,7 +241,7 @@ function FixedViews(props: { accountId: string; session: Session; activeView: Vi
             key={view}
             onClick={() => selectView(props.accountId, view)}
             className={cn(
-              'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               active && 'bg-foreground/10 font-medium text-foreground',
             )}
           >
@@ -287,7 +287,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             onClick={() => open(c.userIds)}
             {...(c.userIds.length === 1 ? { 'data-ctx': 'user', 'data-user-id': c.userIds[0] } : {})}
             className={cn(
-              'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
               unread > 0 && 'font-medium text-foreground',
             )}
@@ -331,7 +331,7 @@ function MutedChannels(props: {
     <>
       <button
         onClick={() => setOpen(!open)}
-        className="flex h-6 w-full items-center gap-1.5 rounded-md px-2.5 text-left text-[11px] font-medium text-muted-foreground/70 hover:text-muted-foreground"
+        className="flex h-6 w-full items-center gap-1.5 rounded-md px-2 text-left text-[11px] font-medium text-muted-foreground/70 hover:text-muted-foreground"
       >
         <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
         {props.subs.length} muted
@@ -364,7 +364,7 @@ function Section(props: {
     <div>
       <div
         className={cn(
-          'group/section flex h-6 items-center gap-1 rounded-md pr-2.5 pl-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
+          'group/section flex h-6 items-center gap-1 rounded-md pr-2 pl-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
           props.active && 'bg-foreground/10 font-medium text-foreground',
         )}
       >
@@ -402,7 +402,7 @@ function ChannelRow(props: {
       data-ctx="channel"
       data-stream-id={sub.stream_id}
       className={cn(
-        'group flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+        'group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
         props.active && 'bg-foreground/10 font-medium text-foreground',
         showUnread && 'font-medium text-foreground',
         sub.is_muted && 'opacity-50',

@@ -76,7 +76,7 @@ export function RightSidebar({ account }: { account: Account }) {
               key={r.key}
               onClick={() => open(r.key)}
               className={cn(
-                'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
                 r.key === focusedKey && 'bg-foreground/10 font-medium text-foreground',
                 r.state !== 'shown' && 'text-muted-foreground/60',
                 r.unread > 0 && 'font-medium text-foreground',

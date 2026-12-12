@@ -30,15 +30,20 @@ export function peopleGroups(
   prefs: ColumnPrefs,
   focusedColumn: string | null,
 ): PeopleGroup[] {
-  const isPerson = (id: number) => {
-    const u = session.users[id]
-    return !!u && u.is_active !== false
+  const order = nameOrder(session.users)
+  const rank = new Map<number, number>()
+  const rankOf = (id: number) => {
+    let r = rank.get(id)
+    if (r === undefined) rank.set(id, (r = PRESENCE_RANK[presenceOf(session, id)]))
+    return r
   }
-  const sort = (ids: Iterable<number>) =>
-    [...ids].filter(isPerson).sort((a, b) => {
-      const rank = PRESENCE_RANK[presenceOf(session, a)] - PRESENCE_RANK[presenceOf(session, b)]
-      return rank || session.users[a].full_name.localeCompare(session.users[b].full_name)
-    })
+  // Groups keep the name order inside each presence state: a linear pass, not a sort.
+  const sort = (ids: Iterable<number>) => {
+    const wanted = new Set(ids)
+    const buckets: number[][] = [[], [], []]
+    for (const id of order) if (wanted.has(id)) buckets[rankOf(id)].push(id)
+    return buckets.flat()
+  }
 
   const seen = new Set<number>()
   const groups: PeopleGroup[] = []
@@ -58,11 +63,25 @@ export function peopleGroups(
     if (ids.length) groups.push({ id: 'channel', title: 'This channel', userIds: ids })
   }
 
-  const others = sort(
-    Object.values(session.users)
-      .filter((u) => !u.is_bot && !seen.has(u.user_id))
-      .map((u) => u.user_id),
-  )
+  const buckets: number[][] = [[], [], []]
+  for (const id of order) if (!session.users[id].is_bot && !seen.has(id)) buckets[rankOf(id)].push(id)
+  const others = buckets.flat()
   if (others.length) groups.push({ id: 'others', title: groups.length ? 'Others' : 'People', userIds: others })
   return groups
+}
+
+const collator = new Intl.Collator()
+const nameOrders = new WeakMap<Session['users'], number[]>()
+
+/** Ids of active users, by name. Cached until the user list changes. */
+function nameOrder(users: Session['users']): number[] {
+  let order = nameOrders.get(users)
+  if (!order) {
+    order = Object.values(users)
+      .filter((u) => u.is_active !== false)
+      .sort((a, b) => collator.compare(a.full_name, b.full_name))
+      .map((u) => u.user_id)
+    nameOrders.set(users, order)
+  }
+  return order
 }

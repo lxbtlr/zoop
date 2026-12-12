@@ -1,12 +1,11 @@
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { cn } from '@/lib/utils'
 import { ensureSubscribers, openDm } from '@/state/actions'
 import { peopleGroups, type PeopleGroup } from '@/state/people'
 import {
   emptyPrefs,
-  presenceOf,
   useApp,
   viewStreamId,
   type Account,
@@ -36,15 +35,19 @@ export function RightSidebar({ account }: { account: Account }) {
 
 // --- People ----------------------------------------------------------------------
 
-/** "Others" beyond this many people waits behind "Show more", online people first. */
-const OTHERS_LIMIT = 60
+/** Height of each row of the people list, headings included. */
+const ROW_HEIGHT = 28
+
+type Row = { kind: 'heading'; group: PeopleGroup; collapsed: boolean } | { kind: 'person'; userId: number }
 
 function PeoplePanel(props: { account: Account; session: Session; view: ViewKey }) {
   const { account, session, view } = props
   const prefs = useApp((s) => s.columnPrefs[account.id]?.[view] ?? NO_PREFS)
   const focusedKey = useApp((s) => s.focusedColumn[account.id] ?? null)
   const [filter, setFilter] = useState('')
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const streamId = viewStreamId(view)
+  const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (streamId !== null) void ensureSubscribers(account.id, streamId)
@@ -59,6 +62,25 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
       .filter((g) => g.userIds.length)
   }, [session, view, prefs, focusedKey, filter])
 
+  const rows = useMemo(() => {
+    const out: Row[] = []
+    for (const group of groups) {
+      const isCollapsed = collapsed.has(group.id)
+      out.push({ kind: 'heading', group, collapsed: isCollapsed })
+      if (!isCollapsed) for (const userId of group.userIds) out.push({ kind: 'person', userId })
+    }
+    return out
+  }, [groups, collapsed])
+
+  const { start, end } = useVisibleRows(scroller, rows.length, ROW_HEIGHT)
+
+  const toggle = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <input
@@ -68,53 +90,56 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
         spellCheck={false}
         className="h-7 rounded-md border bg-input/30 px-2 text-[12px] outline-none placeholder:text-muted-foreground focus:border-white/20"
       />
-      <div className="-mr-1 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {groups.map((g) => (
-          <PeopleSection key={g.id} account={account} session={session} group={g} filtered={!!filter.trim()} />
-        ))}
+      <div ref={scroller} className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
+          <div style={{ transform: `translateY(${start * ROW_HEIGHT}px)` }}>
+            {rows.slice(start, end).map((row) =>
+              row.kind === 'heading' ? (
+                <button
+                  key={`h-${row.group.id}`}
+                  onClick={() => toggle(row.group.id)}
+                  style={{ height: ROW_HEIGHT }}
+                  className="flex w-full items-end gap-1 rounded-md pr-2 pb-1 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+                >
+                  <ChevronDown className={cn('size-3 transition-transform', row.collapsed && '-rotate-90')} />
+                  <span className="flex-1 truncate">{row.group.title}</span>
+                  <span className="tabular-nums normal-case">{row.group.userIds.length}</span>
+                </button>
+              ) : (
+                <PersonRow key={row.userId} account={account} session={session} userId={row.userId} />
+              ),
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )
 }
 
-function PeopleSection(props: { account: Account; session: Session; group: PeopleGroup; filtered: boolean }) {
-  const { account, session, group } = props
-  const [collapsed, setCollapsed] = useState(false)
-  const [showAll, setShowAll] = useState(false)
+/**
+ * The rows of a fixed-height list that the scroll container shows, with
+ * `overscan` rows on each side. Only these rows render.
+ */
+function useVisibleRows(ref: React.RefObject<HTMLElement | null>, count: number, rowHeight: number, overscan = 8) {
+  const [view, setView] = useState({ top: 0, height: 800 })
 
-  // The group is sorted by presence, so a prefix keeps everyone online first.
-  const limited = group.id === 'others' && !showAll && !props.filtered && group.userIds.length > OTHERS_LIMIT
-  const online = limited ? group.userIds.filter((id) => presenceOf(session, id) !== 'offline').length : 0
-  const visible = limited ? group.userIds.slice(0, Math.max(online, OTHERS_LIMIT)) : group.userIds
-  const hiddenCount = group.userIds.length - visible.length
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => setView((v) => (v.top === el.scrollTop && v.height === el.clientHeight ? v : { top: el.scrollTop, height: el.clientHeight }))
+    // The observer also fires once at the start, with the first size.
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    el.addEventListener('scroll', update, { passive: true })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('scroll', update)
+    }
+  }, [ref])
 
-  return (
-    <section>
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="flex h-6 w-full items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
-      >
-        <ChevronDown className={cn('size-3 transition-transform', collapsed && '-rotate-90')} />
-        <span className="flex-1 truncate">{group.title}</span>
-        <span className="tabular-nums normal-case">{group.userIds.length}</span>
-      </button>
-      {!collapsed && (
-        <div className="mt-0.5 space-y-px">
-          {visible.map((id) => (
-            <PersonRow key={id} account={account} session={session} userId={id} />
-          ))}
-          {hiddenCount > 0 && (
-            <button
-              onClick={() => setShowAll(true)}
-              className="h-7 w-full rounded-md px-2 text-left text-[12px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-            >
-              Show {hiddenCount} more
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  )
+  const start = Math.max(0, Math.floor(view.top / rowHeight) - overscan)
+  const end = Math.min(count, Math.ceil((view.top + view.height) / rowHeight) + overscan)
+  return { start, end }
 }
 
 function PersonRow(props: { account: Account; session: Session; userId: number }) {

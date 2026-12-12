@@ -285,8 +285,6 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
       unread={dmUnread(session)}
       collapsed={props.collapsed}
       onToggle={() => toggleSection(account.id, 'dm')}
-      onTitleClick={() => selectView(account.id, 'dm')}
-      active={props.active}
     >
       {conversations.map((c) => {
         const key = dmKey(c.userIds)
@@ -375,33 +373,19 @@ function Section(props: {
   unread: number
   collapsed: boolean
   onToggle: () => void
-  /** Without it, the title also toggles the section. */
-  onTitleClick?: () => void
-  active?: boolean
   children: React.ReactNode
 }) {
   return (
     <div>
-      <div
-        className={cn(
-          'group/section flex h-6 items-center gap-1 rounded-md pr-2 pl-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
-          props.active && 'bg-foreground/10 font-medium text-foreground',
-        )}
+      <button
+        onClick={props.onToggle}
+        aria-expanded={!props.collapsed}
+        className="flex h-6 w-full items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
       >
-        <button
-          aria-label={props.collapsed ? `Expand ${props.title}` : `Collapse ${props.title}`}
-          onClick={props.onToggle}
-          className="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground"
-        >
-          <ChevronDown className={cn('size-3 transition-transform', props.collapsed && '-rotate-90')} />
-        </button>
-        <button onClick={props.onTitleClick ?? props.onToggle} className="min-w-0 flex-1 truncate text-left hover:text-foreground">
-          {props.title}
-        </button>
-        {props.collapsed && props.unread > 0 && (
-          <span className="text-[11px] tabular-nums normal-case">{props.unread}</span>
-        )}
-      </div>
+        <ChevronDown className={cn('size-3 shrink-0 transition-transform', props.collapsed && '-rotate-90')} />
+        <span className="min-w-0 flex-1 truncate">{props.title}</span>
+        {props.collapsed && props.unread > 0 && <span className="text-[11px] tabular-nums normal-case">{props.unread}</span>}
+      </button>
       {!props.collapsed && <div className="mt-0.5 space-y-px">{props.children}</div>}
     </div>
   )

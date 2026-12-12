@@ -1,6 +1,7 @@
 import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
-import { applyEvent, noteTopicName, sessionFromSnapshot } from './events'
+import { isActive, takeInputFlag } from '@/lib/activity'
+import { applyEvent, mergePresence, noteTopicName, pruneTyping, sessionFromSnapshot } from './events'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
 import {
@@ -27,7 +28,7 @@ function storeMessage(sess: Session, m: Message) {
   if (m.type === 'stream' && m.stream_id !== undefined) noteTopicName(sess, m.stream_id, m.subject)
 }
 
-type Connection = { client: ZulipClient; queue: EventQueue }
+type Connection = { client: ZulipClient; queue: EventQueue; stop: () => void }
 const connections = new Map<string, Connection>()
 
 export function clientFor(accountId: string): ZulipClient | undefined {
@@ -80,7 +81,7 @@ export async function boot(): Promise<void> {
 // --- Connections ---------------------------------------------------------------
 
 async function connect(account: Account, apiKey: string): Promise<void> {
-  connections.get(account.id)?.queue.stop()
+  connections.get(account.id)?.stop()
   const client = new ZulipClient({ realmUrl: account.realmUrl, email: account.email, apiKey })
 
   setApp((s) => {
@@ -127,8 +128,68 @@ async function connect(account: Account, apiKey: string): Promise<void> {
     },
   })
 
-  connections.set(account.id, { client, queue })
+  const stopTimers = startTimers(account.id, client)
+  connections.set(account.id, {
+    client,
+    queue,
+    stop: () => {
+      queue.stop()
+      stopTimers()
+    },
+  })
   queue.start()
+}
+
+/** How often expired typing indicators get removed. */
+const TYPING_PRUNE_MS = 1000
+
+/**
+ * Per-connection timers: reports presence on the server's interval (which
+ * also brings other users' presence), and removes expired typing indicators.
+ */
+function startTimers(accountId: string, client: ZulipClient): () => void {
+  let presenceTimer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+
+  async function reportPresence() {
+    const session = useApp.getState().sessions[accountId]
+    const pingMs = (session?.timing.presencePingSeconds ?? 60) * 1000
+    if (session?.status === 'live') {
+      try {
+        // `last_update_id` asks for changes only; it exists from feature level 263.
+        const modern = session.featureLevel >= 263
+        const res = await client.updatePresence({
+          status: isActive(pingMs) ? 'active' : 'idle',
+          newUserInput: takeInputFlag(),
+          lastUpdateId: modern ? session.presenceLastUpdateId : undefined,
+        })
+        setApp((s) => {
+          const sess = s.sessions[accountId]
+          if (!sess) return
+          mergePresence(sess, res.presences)
+          if (res.presence_last_update_id !== undefined) sess.presenceLastUpdateId = res.presence_last_update_id
+        })
+      } catch {
+        // The next report retries.
+      }
+    }
+    if (!stopped) presenceTimer = setTimeout(reportPresence, pingMs)
+  }
+  presenceTimer = setTimeout(reportPresence, 2000)
+
+  const typingTimer = setInterval(() => {
+    const session = useApp.getState().sessions[accountId]
+    if (!session || Object.keys(session.typing).length === 0) return
+    const now = Date.now()
+    const expired = Object.values(session.typing).some((byUser) => Object.values(byUser).some((t) => t <= now))
+    if (expired) setApp((s) => void (s.sessions[accountId] && pruneTyping(s.sessions[accountId], now)))
+  }, TYPING_PRUNE_MS)
+
+  return () => {
+    stopped = true
+    clearTimeout(presenceTimer)
+    clearInterval(typingTimer)
+  }
 }
 
 function defaultView(subs: { stream_id: number; pin_to_top: boolean; name: string }[]): ViewKey | null {
@@ -169,7 +230,7 @@ export async function addAccount(input: {
 }
 
 export async function signOut(accountId: string): Promise<void> {
-  connections.get(accountId)?.queue.stop()
+  connections.get(accountId)?.stop()
   connections.delete(accountId)
   await secrets.delete(accountId).catch(() => {})
   setApp((s) => {

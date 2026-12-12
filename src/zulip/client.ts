@@ -1,5 +1,6 @@
 import { fetch } from '@tauri-apps/plugin-http'
 import type {
+  PresenceTimes,
   ReactionType,
   VisibilityPolicy,
   GetMessagesResponse,
@@ -140,6 +141,8 @@ export class ZulipClient {
       'recent_private_conversations',
       'user_topic',
       'starred_messages',
+      'presence',
+      'user_status',
     ]
     const eventTypes = [
       'message',
@@ -153,6 +156,9 @@ export class ZulipClient {
       'realm_emoji',
       'reaction',
       'user_topic',
+      'presence',
+      'user_status',
+      'typing',
     ]
     if (featureLevel >= 389) {
       fetchTypes.push('channel_folders')
@@ -169,6 +175,9 @@ export class ZulipClient {
         notification_settings_null: true,
         bulk_message_deletion: true,
         user_avatar_url_field_optional: false,
+        stream_typing_notifications: true,
+        // Presence events in the same format as `presences`. Feature level 419.
+        ...(featureLevel >= 419 ? { simplified_presence_events: true } : {}),
       },
     })
   }
@@ -323,6 +332,39 @@ export class ZulipClient {
     return this.call('POST', '/users/me/subscriptions/properties', {
       subscription_data: [{ stream_id: streamId, property, value }],
     })
+  }
+
+  /**
+   * Reports this client's presence and returns other users' presence. With
+   * `lastUpdateId` (feature level 263) the response holds only changes.
+   */
+  updatePresence(args: {
+    status: 'active' | 'idle'
+    newUserInput: boolean
+    lastUpdateId?: number
+  }): Promise<{ presences?: Record<string, PresenceTimes>; presence_last_update_id?: number; server_timestamp?: number }> {
+    return this.call('POST', '/users/me/presence', {
+      status: args.status,
+      new_user_input: args.newUserInput,
+      ping_only: false,
+      ...(args.lastUpdateId !== undefined ? { last_update_id: args.lastUpdateId } : { slim_presence: true }),
+    })
+  }
+
+  /**
+   * Changes the user's status. Only the fields given change. An empty
+   * `status_text` clears the text; an empty `emoji_name` clears the emoji.
+   */
+  setStatus(fields: { status_text?: string; emoji_name?: string; emoji_code?: string; reaction_type?: string }): Promise<unknown> {
+    return this.call('POST', '/users/me/status', fields)
+  }
+
+  /** Starts or stops the typing indicator in a conversation. */
+  setTyping(op: 'start' | 'stop', to: { userIds: number[] } | { streamId: number; topic: string }, featureLevel: number): Promise<unknown> {
+    if ('userIds' in to) return this.call('POST', '/typing', { op, type: 'direct', to: to.userIds })
+    // `stream_id` and `topic` arrived at feature level 215.
+    if (featureLevel < 215) return Promise.resolve()
+    return this.call('POST', '/typing', { op, type: 'stream', stream_id: to.streamId, topic: to.topic })
   }
 
   markRead(messageIds: number[]): Promise<unknown> {

@@ -28,6 +28,8 @@ export function Composer(props: {
   placeholder: string
   topicInput?: { value: string; onChange: (value: string) => void; ref?: React.Ref<HTMLInputElement> }
   onFocus?: () => void
+  /** Called with the text after each edit, and with "" after a send. */
+  onInput?: (text: string) => void
   onSend: (content: string) => Promise<void>
 }) {
   const { accountId } = props
@@ -111,6 +113,7 @@ export function Composer(props: {
     try {
       await props.onSend(text)
       setContent('')
+      props.onInput?.('')
     } catch (err) {
       toast.error('Message not sent', { description: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -193,9 +196,13 @@ export function Composer(props: {
             onChange={(e) => {
               setContent(e.target.value)
               ac.update(e.target.value, e.target.selectionStart)
+              props.onInput?.(e.target.value)
             }}
             onSelect={(e) => ac.update(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onBlur={() => setTimeout(ac.dismiss, 100)}
+            onBlur={() => {
+              setTimeout(ac.dismiss, 100)
+              props.onInput?.('')
+            }}
             onFocus={props.onFocus}
             onKeyDown={onKeyDown}
             onPaste={(e) => {

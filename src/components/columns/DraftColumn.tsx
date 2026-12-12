@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { UserAvatar } from '@/components/shell/Identity'
+import { PresenceDot } from '@/components/shell/Presence'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { cn } from '@/lib/utils'
 import { focusColumn, openDm, revealColumn, sendTo, setDraftOpen } from '@/state/actions'
@@ -145,6 +146,7 @@ function RecipientPicker({ account }: { account: Account }) {
               className="size-6 rounded"
             />
             <span className="truncate">{u.full_name}</span>
+            <PresenceDot accountId={account.id} userId={u.user_id} />
             <span className="ml-auto truncate text-xs text-muted-foreground">{u.email}</span>
           </button>
         ))}

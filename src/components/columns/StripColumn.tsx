@@ -1,9 +1,10 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Bell, BellOff, ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { focusColumnComposer, registerColumn } from '@/lib/column-focus'
+import { TypingNotifier } from '@/lib/typing'
 import { cn } from '@/lib/utils'
 import {
   ensureNarrow,
@@ -17,9 +18,10 @@ import {
   setCollapsed,
   unpinColumn,
 } from '@/state/actions'
-import { narrowKey } from '@/state/narrow'
+import { dmConvKey, narrowKey, topicConvKey } from '@/state/narrow'
 import type { StripEntry } from '@/state/strip'
 import { useApp, type Account } from '@/state/store'
+import { PresenceDot } from '@/components/shell/Presence'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 
@@ -137,6 +139,18 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   const onFocus = useCallback(() => focusColumn(accountId, entry.key), [accountId, entry.key])
   const title = entry.title || 'general chat'
   const isFeed = spec.kind === 'feed'
+  // Typing: who else types here, and this user's own notifications.
+  const convKey =
+    spec.kind === 'dm' ? dmConvKey(spec.userIds) : spec.kind === 'stream' && spec.topic !== undefined ? topicConvKey(spec.streamId, spec.topic) : ''
+  const notifier = useMemo(() => {
+    if (spec.kind === 'dm') return new TypingNotifier(accountId, { userIds: spec.userIds.length ? spec.userIds : [selfId] })
+    if (spec.kind === 'stream' && spec.topic !== undefined) return new TypingNotifier(accountId, { streamId: spec.streamId, topic: spec.topic })
+    return null
+  }, [accountId, spec, selfId])
+  useEffect(() => () => notifier?.stop(), [notifier])
+
+  // The other person of a one-to-one DM, for the presence dot.
+  const dmPartner = spec.kind === 'dm' && spec.userIds.length === 1 ? spec.userIds[0] : undefined
   const channelName = useApp((s) => (entry.streamId === undefined ? undefined : s.sessions[accountId]?.subscriptions[entry.streamId]?.name))
   const openConversation = useCallback(
     (convKey: string) => {
@@ -169,6 +183,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         className="group/header flex h-10 shrink-0 cursor-grab items-center gap-1.5 border-b pr-2 pl-3.5 active:cursor-grabbing"
       >
         {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
+        {dmPartner !== undefined && <PresenceDot accountId={accountId} userId={dmPartner} />}
         {policy === 3 && <Bell className="size-3 shrink-0 text-muted-foreground" aria-label="Followed" />}
         {policy === 1 && <BellOff className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" />}
         <span className="flex min-w-0 flex-col leading-tight">
@@ -221,8 +236,11 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
+      {!isFeed && <TypingLine accountId={accountId} convKey={convKey} />}
+
       {!isFeed && (
         <Composer
+          onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}
           ref={composerRef}
@@ -232,6 +250,30 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         />
       )}
     </section>
+  )
+}
+
+/** "Ada is typing…" above the composer, while someone types in this conversation. */
+function TypingLine({ accountId, convKey }: { accountId: string; convKey: string }) {
+  const typers = useApp((s) => s.sessions[accountId]?.typing[convKey])
+  const users = useApp((s) => s.sessions[accountId]?.users)
+  const names = Object.keys(typers ?? {}).map((id) => users?.[Number(id)]?.full_name.split(' ')[0] ?? 'Someone')
+  if (names.length === 0) return null
+  const text =
+    names.length === 1
+      ? `${names[0]} is typing`
+      : names.length === 2
+        ? `${names[0]} and ${names[1]} are typing`
+        : 'Several people are typing'
+  return (
+    <div className="flex h-5 shrink-0 items-center gap-1.5 px-4 text-[12px] text-muted-foreground">
+      <span className="flex gap-0.5" aria-hidden>
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
+        ))}
+      </span>
+      {text}…
+    </div>
   )
 }
 

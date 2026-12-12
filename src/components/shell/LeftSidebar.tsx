@@ -1,4 +1,17 @@
-import { Check, ChevronDown, ChevronRight, Hash, Lock, LogOut, Plus, Search, Users } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleSlash,
+  Hash,
+  Lock,
+  LogOut,
+  MessageCircle,
+  Plus,
+  Search,
+  SmilePlus,
+  Users,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   DropdownMenu,
@@ -12,7 +25,8 @@ import {
 import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
-import { openDm, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { ui } from '@/components/dialogs/ui'
+import { clientFor, openDm, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
 import { dmKey } from '@/state/narrow'
 import {
   dmTitle,
@@ -30,6 +44,7 @@ import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
 import { channelGroups } from '@/state/subscriptions'
 import type { Subscription } from '@/zulip/types'
 import { RealmIcon, UserAvatar } from './Identity'
+import { PresenceDot, StatusEmoji } from './Presence'
 
 function unreadTotal(session: Session | undefined): number {
   if (!session) return 0
@@ -62,6 +77,24 @@ export function LeftSidebar({ account }: { account: Account }) {
       <SidebarFooter account={account} session={session} />
     </aside>
   )
+}
+
+async function setStatusText(accountId: string) {
+  const session = useApp.getState().sessions[accountId]
+  const current = session ? (session.userStatus[session.userId]?.status_text ?? '') : ''
+  const text = await ui.prompt({
+    title: 'Set status',
+    initial: current,
+    placeholder: 'In a meeting',
+    description: 'Up to 60 characters. Leave it empty to clear the text.',
+    submitLabel: 'Save',
+  })
+  if (text !== null) await clientFor(accountId)?.setStatus({ status_text: text.slice(0, 60) })
+}
+
+async function setStatusEmoji(accountId: string) {
+  const emoji = await ui.pickEmoji(accountId)
+  if (emoji) await clientFor(accountId)?.setStatus({ emoji_name: emoji.name, emoji_code: emoji.code, reaction_type: emoji.type })
 }
 
 function OrgSwitcher({ account }: { account: Account }) {
@@ -100,6 +133,21 @@ function OrgSwitcher({ account }: { account: Account }) {
             </DropdownMenuItem>
           )
         })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void setStatusText(account.id)}>
+          <MessageCircle />
+          Set status…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void setStatusEmoji(account.id)}>
+          <SmilePlus />
+          Set status emoji…
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => void clientFor(account.id)?.setStatus({ status_text: '', emoji_name: '', emoji_code: '', reaction_type: '' })}
+        >
+          <CircleSlash />
+          Clear status
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setApp((s) => void (s.addingAccount = true))}>
           <Plus />
@@ -247,13 +295,23 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             {c.userIds.length > 1 ? (
               <Users className="size-4 shrink-0" />
             ) : (
-              <UserAvatar
-                src={other?.avatar_url ? new URL(other.avatar_url, account.realmUrl).toString() : null}
-                name={other?.full_name ?? '?'}
-                className="size-4 rounded-[4px] text-[7px]"
-              />
+              <span className="relative shrink-0">
+                <UserAvatar
+                  src={other?.avatar_url ? new URL(other.avatar_url, account.realmUrl).toString() : null}
+                  name={other?.full_name ?? '?'}
+                  className="size-4 rounded-[4px] text-[7px]"
+                />
+                {other && (
+                  <PresenceDot
+                    accountId={account.id}
+                    userId={other.user_id}
+                    className="absolute -right-0.5 -bottom-0.5 size-[7px] ring-2 ring-shell"
+                  />
+                )}
+              </span>
             )}
             <span className="truncate">{dmTitle(session, c.userIds)}</span>
+            {other && <StatusEmoji accountId={account.id} userId={other.user_id} />}
             {unread > 0 && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
           </button>
         )
@@ -379,7 +437,10 @@ function SidebarFooter({ account, session }: { account: Account; session: Sessio
         className="size-6 rounded-full"
       />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px]">{me?.full_name ?? account.email}</div>
+        <div className="flex items-center gap-1.5 text-[12px]">
+          <span className="truncate">{me?.full_name ?? account.email}</span>
+          <StatusEmoji accountId={account.id} userId={account.userId} />
+        </div>
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground" title={session?.error}>
           <span
             className={cn(

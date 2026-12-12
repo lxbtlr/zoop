@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { QueueStatus } from '@/zulip/event-queue'
-import type { ChannelFolder, Message, RealmEmoji, Subscription, User, VisibilityPolicy } from '@/zulip/types'
+import type { ChannelFolder, Message, RealmEmoji, Subscription, User, UserStatus, VisibilityPolicy } from '@/zulip/types'
 
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
@@ -96,6 +96,21 @@ export type Session = {
   topicNames: Record<number, Record<string, string>>
   /** True after the newest messages of all conversations loaded, for Recent. */
   recentLoaded: boolean
+  /** Last active and idle times (UNIX seconds), by user id. */
+  presence: Record<number, { active: number; idle: number }>
+  presenceLastUpdateId: number
+  /** User statuses (text and emoji), by user id. */
+  userStatus: Record<number, UserStatus>
+  /** Users typing, by conversation key, then by user id: when the indicator expires (ms). */
+  typing: Record<string, Record<number, number>>
+  /** Server timing rules for presence and typing. */
+  timing: {
+    presencePingSeconds: number
+    presenceOfflineSeconds: number
+    typingStartedWaitMs: number
+    typingStoppedWaitMs: number
+    typingExpiryMs: number
+  }
   topics: Record<number, TopicList>
   /** DM conversations, by DM key. */
   dms: Record<string, DmConversation>
@@ -143,6 +158,18 @@ export const emptySession = (): Session => ({
   starred: [],
   topicNames: {},
   recentLoaded: false,
+  presence: {},
+  presenceLastUpdateId: -1,
+  userStatus: {},
+  typing: {},
+  // Zulip's documented fallbacks for servers that do not send these values.
+  timing: {
+    presencePingSeconds: 60,
+    presenceOfflineSeconds: 140,
+    typingStartedWaitMs: 10_000,
+    typingStoppedWaitMs: 5_000,
+    typingExpiryMs: 15_000,
+  },
   topics: {},
   dms: {},
   messages: {},
@@ -198,6 +225,18 @@ export function dmUnread(session: Session | undefined): number {
   let n = 0
   for (const ids of Object.values(session?.unreadDm ?? {})) n += ids.length
   return n
+}
+
+export type PresenceState = 'active' | 'idle' | 'offline'
+
+/** A user's presence now, from their last active and idle times. */
+export function presenceOf(session: Session | undefined, userId: number): PresenceState {
+  const p = session?.presence[userId]
+  if (!p) return 'offline'
+  const cutoff = Date.now() / 1000 - (session?.timing.presenceOfflineSeconds ?? 140)
+  if (p.active >= cutoff) return 'active'
+  if (p.idle >= cutoff) return 'idle'
+  return 'offline'
 }
 
 /** Display name of a topic. Falls back to its key, which is lower case. */

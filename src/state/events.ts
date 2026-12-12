@@ -1,6 +1,7 @@
 import type {
   ChannelFolder,
   Message,
+  PresenceTimes,
   Reaction,
   RealmEmoji,
   RegisterResponse,
@@ -9,7 +10,17 @@ import type {
   VisibilityPolicy,
   ZulipEvent,
 } from '@/zulip/types'
-import { dmKey, dmParticipants, isMention, matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
+import {
+  dmConvKey,
+  dmKey,
+  dmParticipants,
+  isMention,
+  matchesNarrow,
+  mergeIds,
+  parseNarrowKey,
+  topicConvKey,
+  topicKey,
+} from './narrow'
 import { emptySession, type Session } from './store'
 
 /** Builds a fresh session from a /register snapshot. Cached narrows are dropped. */
@@ -36,6 +47,16 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
     for (const id of entry.unread_message_ids) addUnreadId(s, entry.stream_id, entry.topic, id)
   }
   s.unreadMentions = [...(snap.unread_msgs.mentions ?? [])]
+  mergePresence(s, snap.presences)
+  s.presenceLastUpdateId = snap.presence_last_update_id ?? -1
+  for (const [id, status] of Object.entries(snap.user_status ?? {})) s.userStatus[Number(id)] = status
+  s.timing = {
+    presencePingSeconds: snap.server_presence_ping_interval_seconds ?? s.timing.presencePingSeconds,
+    presenceOfflineSeconds: snap.server_presence_offline_threshold_seconds ?? s.timing.presenceOfflineSeconds,
+    typingStartedWaitMs: snap.server_typing_started_wait_period_milliseconds ?? s.timing.typingStartedWaitMs,
+    typingStoppedWaitMs: snap.server_typing_stopped_wait_period_milliseconds ?? s.timing.typingStoppedWaitMs,
+    typingExpiryMs: snap.server_typing_started_expiry_period_milliseconds ?? s.timing.typingExpiryMs,
+  }
   s.starred = [...(snap.starred_messages ?? [])]
   for (const pm of snap.unread_msgs.pms ?? []) {
     // `sender_id` is the name of `other_user_id` before feature level 119.
@@ -53,6 +74,29 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
     s.dms[dmKey(userIds)] = { userIds: [...userIds].sort((a, b) => a - b), maxId: conv.max_message_id }
   }
   return s
+}
+
+/** Merges presence in the modern format (keyed by user id). Times only move forward. */
+export function mergePresence(s: Session, presences: Record<string, PresenceTimes> | undefined) {
+  for (const [id, p] of Object.entries(presences ?? {})) {
+    const cur = (s.presence[Number(id)] ??= { active: 0, idle: 0 })
+    cur.active = Math.max(cur.active, p.active_timestamp ?? 0)
+    cur.idle = Math.max(cur.idle, p.idle_timestamp ?? 0)
+  }
+}
+
+/** Removes typing indicators that expired. Returns true when any did. */
+export function pruneTyping(s: Session, now: number): boolean {
+  let changed = false
+  for (const [conv, byUser] of Object.entries(s.typing)) {
+    for (const [id, expires] of Object.entries(byUser)) {
+      if (expires > now) continue
+      delete byUser[Number(id)]
+      changed = true
+    }
+    if (Object.keys(byUser).length === 0) delete s.typing[conv]
+  }
+  return changed
 }
 
 /** Remembers the display name of a topic. */
@@ -329,6 +373,48 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
 
     case 'realm_emoji': {
       if (e.op === 'update') s.realmEmoji = e.realm_emoji as Record<string, RealmEmoji>
+      break
+    }
+
+    case 'presence': {
+      if (e.presences) {
+        // Modern format (simplified_presence_events).
+        mergePresence(s, e.presences as Record<string, PresenceTimes>)
+      } else if (typeof e.user_id === 'number') {
+        // Legacy format: one user, per client name.
+        const times: PresenceTimes = { active_timestamp: 0, idle_timestamp: 0 }
+        for (const c of Object.values((e.presence ?? {}) as Record<string, { status: string; timestamp: number }>)) {
+          if (c.status === 'active') times.active_timestamp = Math.max(times.active_timestamp, c.timestamp)
+          else times.idle_timestamp = Math.max(times.idle_timestamp, c.timestamp)
+        }
+        mergePresence(s, { [e.user_id]: times })
+      }
+      break
+    }
+
+    case 'user_status': {
+      const id = e.user_id as number
+      const cur = (s.userStatus[id] ??= {})
+      for (const field of ['away', 'status_text', 'emoji_name', 'emoji_code', 'reaction_type'] as const) {
+        if (field in e) (cur as Record<string, unknown>)[field] = e[field]
+      }
+      break
+    }
+
+    case 'typing': {
+      const sender = (e.sender as { user_id: number } | undefined)?.user_id
+      if (sender === undefined || sender === s.userId) break
+      let conv: string
+      if (e.message_type === 'stream' || e.message_type === 'channel') {
+        if (typeof e.stream_id !== 'number' || typeof e.topic !== 'string') break
+        conv = topicConvKey(e.stream_id, e.topic)
+      } else {
+        const ids = ((e.recipients ?? []) as { user_id: number }[]).map((r) => r.user_id).filter((id) => id !== s.userId)
+        conv = dmConvKey(ids)
+      }
+      const byUser = (s.typing[conv] ??= {})
+      if (e.op === 'start') byUser[sender] = Date.now() + s.timing.typingExpiryMs
+      else delete byUser[sender]
       break
     }
 

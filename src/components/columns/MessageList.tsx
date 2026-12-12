@@ -1,6 +1,7 @@
 import { ArrowDown, Loader2, MoreHorizontal, Quote, SmilePlus, Star } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { UserAvatar } from '@/components/shell/Identity'
+import { StatusEmoji } from '@/components/shell/Presence'
 import { formatDay, formatTime, sameDay } from '@/lib/format'
 import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
@@ -279,6 +280,7 @@ const MessageRow = memo(function MessageRow(props: {
             <span data-ctx="user" data-user-id={m.sender_id} className="truncate text-[13px] font-medium">
               {name}
             </span>
+            <StatusEmoji accountId={accountId} userId={m.sender_id} className="self-center" />
             <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatTime(m.timestamp)}</span>
             {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}
           </div>

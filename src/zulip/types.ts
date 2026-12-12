@@ -81,6 +81,17 @@ export type UserTopic = {
   visibility_policy: VisibilityPolicy
 }
 
+/** Presence of one user, in Zulip's modern format: UNIX timestamps. */
+export type PresenceTimes = { active_timestamp: number; idle_timestamp: number }
+
+export type UserStatus = {
+  away?: boolean
+  status_text?: string
+  emoji_name?: string
+  emoji_code?: string
+  reaction_type?: ReactionType
+}
+
 export type Message = {
   id: number
   sender_id: number
@@ -137,6 +148,16 @@ export type RegisterResponse = {
   max_file_upload_size_mib?: number
   user_topics?: UserTopic[]
   starred_messages?: number[]
+  /** Keyed by user id, because Zoop registers with `slim_presence`. */
+  presences?: Record<string, PresenceTimes>
+  /** Feature level 263. */
+  presence_last_update_id?: number
+  server_presence_ping_interval_seconds?: number
+  server_presence_offline_threshold_seconds?: number
+  user_status?: Record<string, UserStatus>
+  server_typing_started_wait_period_milliseconds?: number
+  server_typing_stopped_wait_period_milliseconds?: number
+  server_typing_started_expiry_period_milliseconds?: number
   /** URL of Zulip's Unicode emoji table (`code_to_names`). Feature level 140. */
   server_emoji_data_url?: string
   realm_allow_message_editing?: boolean

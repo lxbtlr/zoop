@@ -172,6 +172,8 @@
   & blockquote { @apply border-l-2 border-white/15 pl-3 text-muted-foreground; }
   & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-sky-300; }
   & .user-mention.user-mention-me, & .user-mention[data-user-id="*"] { @apply bg-amber-400/15 text-amber-200; }
+  /* A click on a person's mention opens their profile. */
+  & .user-mention[data-user-id]:not([data-user-id="*"]) { cursor: pointer; }
   /* Custom emoji are images: a square box centered on the text. */
   & img.emoji { @apply inline-block size-[1.3em] align-[-0.3em]; }
   /* Unicode emoji are characters (see sanitizeServerHtml): inline text,

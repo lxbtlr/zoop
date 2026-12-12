@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { errorText, formatDay } from '@/lib/format'
 import { sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
+import { openZulipTarget } from '@/lib/zulip-links'
 import { cn } from '@/lib/utils'
 import { clientFor, ensureSubscribers, setSubscribed } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
@@ -144,7 +145,11 @@ function General({ accountId, streamId, session, sub }: SectionProps) {
     <>
       <div className="space-y-2">
         {description ? (
-          <div className="zulip-content text-muted-foreground" onClick={openExternalLink} dangerouslySetInnerHTML={{ __html: description }} />
+          <div
+            className="zulip-content text-muted-foreground"
+            onClick={(e) => openZulipTarget(e, accountId, realmUrl) || openExternalLink(e)}
+            dangerouslySetInnerHTML={{ __html: description }}
+          />
         ) : (
           <p className="text-muted-foreground">No description.</p>
         )}

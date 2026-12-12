@@ -8,6 +8,7 @@ import { openImageFromClick } from '@/lib/image-viewer'
 import { useMessageEdit } from '@/lib/message-edit'
 import { MessageEditor } from './MessageEditor'
 import { openExternalLink } from '@/lib/links'
+import { openZulipTarget } from '@/lib/zulip-links'
 import { cn } from '@/lib/utils'
 import { actionsFor, runAction } from '@/actions/registry'
 import type { Target } from '@/actions/types'
@@ -168,7 +169,7 @@ export function MessageList(props: Props) {
           // A press on the scrollbar, which lies right of the content box.
           if (e.nativeEvent.offsetX > e.currentTarget.clientWidth) noteUserScroll()
         }}
-        onClick={(e) => openImageFromClick(e, props.accountId, realmUrl) || openExternalLink(e)}
+        onClick={(e) => openImageFromClick(e, props.accountId, realmUrl) || openZulipTarget(e, props.accountId, realmUrl) || openExternalLink(e)}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
         <div ref={contentRef} className={cn('flex flex-col pb-2', props.contentClassName)}>

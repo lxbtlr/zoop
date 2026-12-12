@@ -249,3 +249,14 @@ body {
     animation: message-in 350ms cubic-bezier(0.33, 1, 0.68, 1);
   }
 }
+
+/* The user's own message bubbles: one gradient the height of the message
+   list, lighter at the top, that each bubble shows the part of where it
+   is (MessageList sets --view-h and --bubble-y). */
+.bubble-own {
+  background-color: oklch(0.42 0.11 258);
+  background-image: linear-gradient(to bottom, oklch(0.56 0.14 250), oklch(0.36 0.1 264));
+  background-size: 100% var(--view-h, 100vh);
+  background-position: 0 calc(-1 * var(--bubble-y, 0px));
+  background-repeat: no-repeat;
+}

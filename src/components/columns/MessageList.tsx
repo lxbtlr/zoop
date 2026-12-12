@@ -56,6 +56,40 @@ export function MessageList(props: Props) {
   const { narrow, messages, users, realmUrl, onLoadOlder, selfId } = props
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const bubbles = useApp((s) => s.messageDensity === 'bubbles')
+
+  // The user's own bubbles share one gradient the height of the list, as in
+  // iMessage: each shows the part where it is, lighter at the top. CSS
+  // `background-attachment: fixed` would do it, but iOS ignores it: the list
+  // gives each bubble its place instead (--bubble-y; see .bubble-own).
+  useEffect(() => {
+    const el = scrollRef.current
+    const content = contentRef.current
+    if (!bubbles || !el || !content) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const view = el.getBoundingClientRect()
+      el.style.setProperty('--view-h', `${view.height}px`)
+      for (const b of content.querySelectorAll<HTMLElement>('.bubble-own')) {
+        b.style.setProperty('--bubble-y', `${b.getBoundingClientRect().top - view.top}px`)
+      }
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    schedule()
+    el.addEventListener('scroll', schedule, { passive: true })
+    // New messages and loaded images change the content's height.
+    const observer = new ResizeObserver(schedule)
+    observer.observe(el)
+    observer.observe(content)
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener('scroll', schedule)
+      observer.disconnect()
+    }
+  }, [bubbles])
   const items = useMemo(() => (narrow?.ids ?? []).map((id) => messages[id]).filter(Boolean), [narrow?.ids, messages])
 
   // The newest message when the list first loaded. Newer messages arrived
@@ -409,7 +443,7 @@ const MessageRow = memo(function MessageRow(props: {
           <div
             className={cn(
               'max-w-full min-w-0 rounded-2xl px-3 py-1.5',
-              own ? 'bubble-own bg-[oklch(0.38_0.09_255)]' : 'bg-foreground/[0.07]',
+              own ? 'bubble-own' : 'bg-foreground/[0.07]',
               // A run of a sender's messages: the corners between them, on the sender's side, are square, as in iMessage.
               grouped && (own ? 'rounded-tr-md' : 'rounded-tl-md'),
               continued && (own ? 'rounded-br-md' : 'rounded-bl-md'),

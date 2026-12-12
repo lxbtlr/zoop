@@ -58,6 +58,11 @@ export function MessageList(props: Props) {
   const contentRef = useRef<HTMLDivElement>(null)
   const items = useMemo(() => (narrow?.ids ?? []).map((id) => messages[id]).filter(Boolean), [narrow?.ids, messages])
 
+  // The newest message when the list first loaded. Newer messages arrived
+  // while it was open, and slide in; the first load and older messages do not.
+  const [baseline, setBaseline] = useState<number | null>(null)
+  if (baseline === null && narrow && !narrow.loading) setBaseline(items.at(-1)?.id ?? 0)
+
   // Scroll state lives in refs: it changes on each scroll event and must not
   // cause renders.
   //
@@ -207,6 +212,8 @@ export function MessageList(props: Props) {
                   sender={users[m.sender_id]}
                   grouped={grouped}
                   continued={continued}
+                  // The user's own message slides in as its local echo; the server's copy replaces it in place.
+                  arriving={baseline !== null && m.id > baseline && (!!m.local_echo || m.sender_id !== selfId)}
                   realmUrl={realmUrl}
                   highlight={props.feed?.highlight ?? false}
                 />
@@ -304,6 +311,8 @@ const MessageRow = memo(function MessageRow(props: {
   grouped: boolean
   /** The next message is in the same group. */
   continued: boolean
+  /** The message arrived while the list was open: it slides in. */
+  arriving: boolean
   realmUrl: string
   /** Shows the server's search highlights, when the message has them. */
   highlight: boolean
@@ -361,6 +370,7 @@ const MessageRow = memo(function MessageRow(props: {
         title={m.local_echo ? 'Sending…' : continued ? formatTime(m.timestamp) : undefined}
         className={cn(
           'group/msg relative flex gap-2 px-3 max-md:px-1.5',
+          props.arriving && 'message-in',
           own ? 'justify-end' : 'justify-start',
           grouped ? 'pt-0.5' : 'pt-2.5',
           m.local_echo && 'opacity-60',
@@ -433,6 +443,7 @@ const MessageRow = memo(function MessageRow(props: {
       title={m.local_echo ? 'Sending…' : compact && grouped ? formatTime(m.timestamp) : undefined}
       className={cn(
         'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
+        props.arriving && 'message-in',
         // Compact: tight lines inside a sender's group, more space before the next sender.
         compact ? (grouped ? 'py-px' : 'pt-2.5 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',

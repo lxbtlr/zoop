@@ -265,6 +265,15 @@ function ConversationHeader(props: { accountId: string; message: Message; onOpen
   )
 }
 
+/**
+ * A color for a person's name, the same each time: hues spread by the
+ * golden angle, so that near user ids differ, at one lightness that reads
+ * on the dark background.
+ */
+function nameColor(userId: number): string {
+  return `oklch(0.8 0.11 ${(userId * 137.508) % 360})`
+}
+
 function DayDivider({ timestamp }: { timestamp: number }) {
   return (
     <div className="flex items-center gap-3 px-4 pt-4 pb-1 max-md:px-1.5">
@@ -323,7 +332,8 @@ const MessageRow = memo(function MessageRow(props: {
       title={m.local_echo ? 'Sending…' : compact && grouped ? formatTime(m.timestamp) : undefined}
       className={cn(
         'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
-        compact ? (grouped ? 'py-px' : 'pt-1 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
+        // Compact: tight lines inside a sender's group, more space before the next sender.
+        compact ? (grouped ? 'py-px' : 'pt-2.5 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',
         m.local_echo && 'opacity-60',
       )}
@@ -355,6 +365,8 @@ const MessageRow = memo(function MessageRow(props: {
               data-user-id={m.sender_id}
               onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
               className="truncate text-[0.8125rem] font-medium hover:underline"
+              // Without profile pictures, a color tells senders apart.
+              style={compact ? { color: nameColor(m.sender_id) } : undefined}
             >
               {name}
             </button>

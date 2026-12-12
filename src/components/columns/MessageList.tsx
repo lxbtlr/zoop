@@ -84,10 +84,18 @@ export function MessageList(props: Props) {
     const observer = new ResizeObserver(schedule)
     observer.observe(el)
     observer.observe(content)
+    // A new row of the same height changes no size: the server's copy of a
+    // sent message replaces its local echo.
+    const mutations = new MutationObserver(schedule)
+    mutations.observe(content, { childList: true, subtree: true })
+    // An arriving message is measured while it slides; measure it again in place.
+    content.addEventListener('animationend', schedule)
     return () => {
       cancelAnimationFrame(frame)
       el.removeEventListener('scroll', schedule)
       observer.disconnect()
+      mutations.disconnect()
+      content.removeEventListener('animationend', schedule)
     }
   }, [bubbles])
   const items = useMemo(() => (narrow?.ids ?? []).map((id) => messages[id]).filter(Boolean), [narrow?.ids, messages])

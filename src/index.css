@@ -183,7 +183,8 @@
   & img:not(.emoji):not([width]) { @apply max-h-60 w-auto; }
   & .message_inline_image { @apply my-1; }
   /* A click opens the image viewer. */
-  & .message_inline_image img { cursor: zoom-in; }
+  & .message_inline_image img, & img.inline-image { cursor: zoom-in; }
+  & :is(.youtube-video, .embed-video) img { cursor: pointer; }
   & .message_embed, & .message_inline_ref { @apply hidden; }
   & table { @apply my-1 border-collapse text-[0.75rem]; }
   & th, & td { @apply border px-2 py-1; }

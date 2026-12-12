@@ -23,6 +23,8 @@ const GROUP_WINDOW_S = 5 * 60
 const LOAD_OLDER_THRESHOLD = 300
 /** Distance from the bottom, in pixels, that still counts as "at the bottom". */
 const STICK_THRESHOLD = 48
+/** How long after user input a scroll event counts as the user's scroll. */
+const USER_SCROLL_WINDOW_MS = 1000
 
 type Props = {
   accountId: string
@@ -51,9 +53,20 @@ export function MessageList(props: Props) {
 
   // Scroll state lives in refs: it changes on each scroll event and must not
   // cause renders.
+  //
+  // `stuck` is the user's intent to follow the newest message. Only the user
+  // unsticks the column, by scrolling away; scroll events from layout changes
+  // (images, embeds, reactions) do not. While stuck, any growth of the content
+  // or shrink of the viewport scrolls to the bottom again.
   const stuck = useRef(true)
+  const userScrollAt = useRef(0)
   const prev = useRef<{ first?: number; last?: number; height: number }>({ height: 0 })
   const [newCount, setNewCount] = useState(0)
+
+  const pinToBottom = useCallback(() => {
+    const el = scrollRef.current
+    if (el && stuck.current) el.scrollTop = el.scrollHeight
+  }, [])
 
   const toBottom = useCallback(() => {
     const el = scrollRef.current
@@ -63,11 +76,21 @@ export function MessageList(props: Props) {
     setNewCount(0)
   }, [])
 
+  /** Marks that the user is about to scroll: wheel, touch, keys, or the scrollbar. */
+  const noteUserScroll = useCallback(() => {
+    userScrollAt.current = Date.now()
+  }, [])
+
   const onScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD
-    if (stuck.current) setNewCount(0)
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD
+    if (atBottom) {
+      stuck.current = true
+      setNewCount(0)
+    } else if (Date.now() - userScrollAt.current < USER_SCROLL_WINDOW_MS) {
+      stuck.current = false
+    }
     if (el.scrollTop < LOAD_OLDER_THRESHOLD && narrow && !narrow.loading && !narrow.foundOldest) onLoadOlder()
   }, [narrow, onLoadOlder])
 
@@ -94,18 +117,26 @@ export function MessageList(props: Props) {
     prev.current = { first, last, height: el.scrollHeight }
   }, [items, selfId])
 
-  // Content that grows later (images, embeds) keeps a stuck column at the bottom.
+  // A stuck column follows the bottom when the content grows (images,
+  // embeds, reactions) and when the viewport shrinks (a taller composer, the
+  // typing line). Image loads re-pin too, as they can finish between frames.
   useEffect(() => {
     const el = scrollRef.current
     const content = contentRef.current
     if (!el || !content) return
     const observer = new ResizeObserver(() => {
-      if (stuck.current) el.scrollTop = el.scrollHeight
+      pinToBottom()
       prev.current.height = el.scrollHeight
     })
     observer.observe(content)
-    return () => observer.disconnect()
-  }, [])
+    observer.observe(el)
+    // `load` does not bubble; the capture phase sees it for every image.
+    el.addEventListener('load', pinToBottom, true)
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('load', pinToBottom, true)
+    }
+  }, [pinToBottom])
 
   // A first page that is shorter than the column loads more at once.
   useEffect(() => {
@@ -120,6 +151,13 @@ export function MessageList(props: Props) {
       <div
         ref={scrollRef}
         onScroll={onScroll}
+        onWheel={noteUserScroll}
+        onTouchMove={noteUserScroll}
+        onKeyDown={noteUserScroll}
+        onPointerDown={(e) => {
+          // A press on the scrollbar, which lies right of the content box.
+          if (e.nativeEvent.offsetX > e.currentTarget.clientWidth) noteUserScroll()
+        }}
         onClick={openExternalLink}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >

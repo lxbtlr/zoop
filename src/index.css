@@ -170,7 +170,10 @@
   & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-sky-300; }
   & .user-mention.user-mention-me, & .user-mention[data-user-id="*"] { @apply bg-amber-400/15 text-amber-200; }
   & .emoji { @apply inline-block size-[1.25em] align-[-0.25em]; }
-  & img:not(.emoji) { @apply max-h-60 max-w-full rounded-md; }
+  /* Sized images (from width and height attributes) keep their box before
+     they load; max-width and height: auto scale it down with the ratio. */
+  & img:not(.emoji) { @apply h-auto max-w-full rounded-md; }
+  & img:not(.emoji):not([width]) { @apply max-h-60 w-auto; }
   & .message_inline_image { @apply my-1; }
   & .message_embed, & .message_inline_ref { @apply hidden; }
   & table { @apply my-1 border-collapse text-[12px]; }

@@ -12,6 +12,9 @@ const URL_ATTRS = ['href', 'src'] as const
  */
 export const AUTH_SRC_ATTR = 'data-zoop-auth-src'
 
+/** Maximum displayed height of an image in a message, in CSS pixels. */
+const IMAGE_MAX_HEIGHT = 240
+
 /**
  * Sanitizes server HTML and makes relative URLs absolute against the realm.
  * Links get `data-external` so that a click handler opens them in the browser.
@@ -34,6 +37,17 @@ export function sanitizeServerHtml(html: string, realmUrl: string): string {
     } catch {
       // Unknown code points keep Zulip's `:name:` text.
     }
+  }
+  // Zulip thumbnails carry their size. As width and height attributes it
+  // lets the browser reserve the image's box before the image loads, so
+  // the message does not change height when it arrives.
+  for (const img of fragment.querySelectorAll<HTMLImageElement>('img[data-original-dimensions]')) {
+    const m = /^(\d+)x(\d+)$/.exec(img.dataset.originalDimensions ?? '')
+    if (!m) continue
+    // The displayed size: the original, scaled down to the maximum height.
+    const scale = Math.min(1, IMAGE_MAX_HEIGHT / Number(m[2]))
+    img.setAttribute('width', String(Math.round(Number(m[1]) * scale)))
+    img.setAttribute('height', String(Math.round(Number(m[2]) * scale)))
   }
   for (const el of fragment.querySelectorAll<HTMLElement>('[href], [src]')) {
     for (const attr of URL_ATTRS) {

@@ -1,3 +1,4 @@
+import { loadEmoji, searchEmoji } from '@/state/emoji'
 import type { Session } from '@/state/store'
 
 export type Trigger = '@' | '#' | ':'
@@ -67,33 +68,14 @@ export function channelSuggestions(session: Session, query: string): Suggestion[
     }))
 }
 
-type EmojiData = Record<string, { name: string; slug: string }>
-let emojiData: Promise<{ glyph: string; slug: string; name: string }[]> | null = null
-
-/** Loads the Unicode emoji table on first use. */
-function loadEmoji() {
-  emojiData ??= import('unicode-emoji-json/data-by-emoji.json').then((mod) =>
-    Object.entries(mod.default as EmojiData).map(([glyph, e]) => ({ glyph, slug: e.slug, name: e.name })),
-  )
-  return emojiData
-}
-
-export async function emojiSuggestions(session: Session, query: string, realmUrl: string): Promise<Suggestion[]> {
-  const q = query.toLowerCase()
-  const custom: Suggestion[] = Object.values(session.realmEmoji)
-    .filter((e) => !e.deactivated && matches(e.name, q))
-    .slice(0, MAX)
-    .map((e) => ({
-      key: `r${e.id}`,
-      label: `:${e.name}:`,
-      image: new URL(e.source_url, realmUrl).toString(),
-      insert: `:${e.name}: `,
-    }))
-  const unicode = (await loadEmoji())
-    .filter((e) => matches(e.slug, q))
-    .sort((a, b) => Number(!a.slug.startsWith(q)) - Number(!b.slug.startsWith(q)))
-    .slice(0, MAX - Math.min(custom.length, MAX / 2))
-    // A Unicode character renders as emoji in Zulip without knowing its name.
-    .map((e) => ({ key: `e${e.slug}`, label: `:${e.slug}:`, glyph: e.glyph, insert: `${e.glyph} ` }))
-  return [...custom.slice(0, MAX / 2), ...unicode].slice(0, MAX)
+/** Emoji suggestions from the server's emoji table and the organization's custom emoji. */
+export async function emojiSuggestions(accountId: string, query: string): Promise<Suggestion[]> {
+  return searchEmoji(await loadEmoji(accountId), query, MAX).map((e) => ({
+    key: `${e.type}:${e.code}`,
+    label: `:${e.name}:`,
+    glyph: e.glyph,
+    image: e.imageUrl,
+    // Zulip renders `:name:` as the emoji, for Unicode and custom emoji alike.
+    insert: `:${e.name}: `,
+  }))
 }

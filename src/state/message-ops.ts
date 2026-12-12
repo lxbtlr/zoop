@@ -1,0 +1,152 @@
+import type { Message, VisibilityPolicy } from '@/zulip/types'
+import { clientFor } from './actions'
+import type { EmojiEntry } from './emoji'
+import { dmParticipants, narrowKey, topicKey, type NarrowSpec } from './narrow'
+import { setApp, streamView, useApp, type ColumnPrefs } from './store'
+
+/** Zulip marks resolved topics with this prefix. */
+export const RESOLVED_PREFIX = '✔ '
+
+function client(accountId: string) {
+  const c = clientFor(accountId)
+  if (!c) throw new Error('Not connected')
+  return c
+}
+
+const selfId = (accountId: string) => useApp.getState().sessions[accountId]?.userId ?? 0
+
+export function hasReacted(m: Message, accountId: string, emoji: Pick<EmojiEntry, 'code' | 'type'>): boolean {
+  const me = selfId(accountId)
+  return m.reactions.some((r) => r.user_id === me && r.emoji_code === emoji.code && r.reaction_type === emoji.type)
+}
+
+/** Adds the reaction, or removes it when the user already reacted with it. */
+export async function toggleReaction(
+  accountId: string,
+  m: Message,
+  emoji: Pick<EmojiEntry, 'name' | 'code' | 'type'>,
+): Promise<void> {
+  const c = client(accountId)
+  if (hasReacted(m, accountId, emoji)) await c.removeReaction(m.id, emoji)
+  else await c.addReaction(m.id, emoji)
+}
+
+export function isOwn(m: Message, accountId: string): boolean {
+  return m.sender_id === selfId(accountId)
+}
+
+/** True when the organization's rules allow editing this own message now. */
+export function canEdit(m: Message, accountId: string): boolean {
+  const realm = useApp.getState().sessions[accountId]?.realm
+  if (!realm?.allowEditing || !isOwn(m, accountId)) return false
+  const limit = realm.editLimitSeconds
+  return limit === null || Date.now() / 1000 - m.timestamp < limit
+}
+
+/** True when this own message is in its delete time window. The server checks permissions. */
+export function canDelete(m: Message, accountId: string): boolean {
+  if (!isOwn(m, accountId)) return false
+  const limit = useApp.getState().sessions[accountId]?.realm.deleteLimitSeconds ?? null
+  return limit === null || Date.now() / 1000 - m.timestamp < limit
+}
+
+export const getRawContent = (accountId: string, id: number) => client(accountId).getRawContent(id)
+export const editContent = (accountId: string, id: number, content: string) => client(accountId).editContent(id, content)
+export const deleteMessage = (accountId: string, id: number) => client(accountId).deleteMessage(id)
+
+export function toggleStar(accountId: string, m: Message): Promise<unknown> {
+  return client(accountId).setFlag([m.id], 'starred', m.flags.includes('starred') ? 'remove' : 'add')
+}
+
+/** Marks this message and the later loaded messages of the narrow as unread. */
+export async function markUnreadFrom(accountId: string, spec: NarrowSpec, m: Message): Promise<void> {
+  const narrow = useApp.getState().sessions[accountId]?.narrows[narrowKey(spec)]
+  const ids = (narrow?.ids ?? [m.id]).filter((id) => id >= m.id)
+  await client(accountId).setFlag(ids, 'read', 'remove')
+}
+
+/** Markdown that quotes a message, in Zulip's quote-and-reply format. */
+export async function quoteMarkdown(accountId: string, m: Message): Promise<string> {
+  const raw = await getRawContent(accountId, m.id)
+  const link = messageLink(accountId, m)
+  // A fence longer than any backtick run inside the message.
+  const longest = Math.max(2, ...[...raw.matchAll(/`+/g)].map((x) => x[0].length))
+  const fence = '`'.repeat(longest + 1)
+  return `@_**${m.sender_full_name}|${m.sender_id}** [said](${link}):\n${fence}quote\n${raw}\n${fence}\n`
+}
+
+// --- Links -----------------------------------------------------------------------
+
+/** Encodes a Zulip narrow URL component: like encodeURIComponent, with `.` for `%`. */
+function encodeHashComponent(s: string): string {
+  const replacements: Record<string, string> = { '%': '.', '(': '.28', ')': '.29', '.': '.2E' }
+  return encodeURIComponent(s).replace(/[%().]/g, (c) => replacements[c])
+}
+
+/** A permanent link to a message, as the web app makes it. */
+export function messageLink(accountId: string, m: Message): string {
+  const state = useApp.getState()
+  const realmUrl = state.accounts.find((a) => a.id === accountId)?.realmUrl ?? ''
+  if (m.type === 'stream' && m.stream_id !== undefined) {
+    const name = state.sessions[accountId]?.subscriptions[m.stream_id]?.name ?? ''
+    const channel = encodeHashComponent(`${m.stream_id}-${name.replace(/ /g, '-')}`)
+    return `${realmUrl}/#narrow/channel/${channel}/topic/${encodeHashComponent(m.subject)}/near/${m.id}`
+  }
+  const others = dmParticipants(m, selfId(accountId))
+  const ids = (others.length ? others : [selfId(accountId)]).join(',')
+  return `${realmUrl}/#narrow/dm/${ids}-${others.length > 1 ? 'group' : 'dm'}/near/${m.id}`
+}
+
+// --- Topics ----------------------------------------------------------------------
+
+/** The newest message id of a topic, needed to address the topic in the API. */
+function topicAnchor(accountId: string, streamId: number, topic: string): number {
+  const t = useApp
+    .getState()
+    .sessions[accountId]?.topics[streamId]?.list.find((x) => topicKey(x.name) === topicKey(topic))
+  if (!t) throw new Error('Topic is not loaded')
+  return t.maxId
+}
+
+/** Moves a column's saved arrangement from one key to another, or drops it. */
+function renamePrefs(accountId: string, streamId: number, from: string, to: string | null) {
+  setApp((s) => {
+    const prefs: ColumnPrefs | undefined = s.columnPrefs[accountId]?.[streamView(streamId)]
+    if (prefs) {
+      for (const list of [prefs.pinned, prefs.hidden, prefs.pulled, prefs.collapsed]) {
+        const i = list.indexOf(from)
+        if (i < 0) continue
+        if (to === null) list.splice(i, 1)
+        else list[i] = to
+      }
+    }
+    if (s.focusedColumn[accountId] === from) s.focusedColumn[accountId] = to
+  })
+}
+
+export async function renameTopic(accountId: string, streamId: number, topic: string, newTopic: string): Promise<void> {
+  await client(accountId).moveMessages(topicAnchor(accountId, streamId, topic), { topic: newTopic }, 'change_all')
+  renamePrefs(accountId, streamId, topicKey(topic), topicKey(newTopic))
+}
+
+export async function moveTopic(
+  accountId: string,
+  streamId: number,
+  topic: string,
+  to: { streamId: number; topic: string },
+): Promise<void> {
+  const target = { streamId: to.streamId === streamId ? undefined : to.streamId, topic: to.topic }
+  await client(accountId).moveMessages(topicAnchor(accountId, streamId, topic), target, 'change_all')
+  renamePrefs(accountId, streamId, topicKey(topic), to.streamId === streamId ? topicKey(to.topic) : null)
+}
+
+export const isResolved = (topic: string) => topic.startsWith(RESOLVED_PREFIX)
+
+export function toggleResolved(accountId: string, streamId: number, topic: string): Promise<void> {
+  const next = isResolved(topic) ? topic.slice(RESOLVED_PREFIX.length) : RESOLVED_PREFIX + topic
+  return renameTopic(accountId, streamId, topic, next)
+}
+
+export function setTopicVisibility(accountId: string, streamId: number, topic: string, policy: VisibilityPolicy) {
+  return client(accountId).setTopicVisibility(streamId, topic, policy)
+}

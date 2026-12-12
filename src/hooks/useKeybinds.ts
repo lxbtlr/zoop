@@ -58,7 +58,7 @@ export function useKeybinds(): void {
 
       if (e.code === 'KeyK' && !e.shiftKey) {
         e.preventDefault()
-        setApp((s) => void (s.channelPickerOpen = !s.channelPickerOpen))
+        setApp((s) => void (s.paletteOpen = !s.paletteOpen))
         return
       }
 

@@ -8,6 +8,7 @@ import {
   userSuggestions,
   type Suggestion,
 } from '@/lib/autocomplete'
+import { registerComposer } from '@/lib/composer-registry'
 import { cn } from '@/lib/utils'
 import { clientFor } from '@/state/actions'
 import { useApp } from '@/state/store'
@@ -21,6 +22,8 @@ const MAX_COMPOSER_HEIGHT = 220
  */
 export function Composer(props: {
   accountId: string
+  /** Registers the composer for actions such as "Quote and reply". */
+  columnKey?: string
   ref?: React.Ref<HTMLTextAreaElement>
   placeholder: string
   topicInput?: { value: string; onChange: (value: string) => void; ref?: React.Ref<HTMLInputElement> }
@@ -45,6 +48,14 @@ export function Composer(props: {
     },
     [ref],
   )
+
+  const { columnKey } = props
+  useEffect(() => {
+    if (!columnKey) return
+    return registerComposer(columnKey, (text) =>
+      setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
+    )
+  }, [columnKey])
 
   // Grow with the content, up to a limit.
   useEffect(() => {
@@ -245,7 +256,7 @@ function useAutocomplete(accountId: string) {
       if (t.trigger === '@') apply(userSuggestions(session, t.query, realmUrl))
       else if (t.trigger === '#') apply(channelSuggestions(session, t.query))
       else
-        void emojiSuggestions(session, t.query, realmUrl).then((list) => {
+        void emojiSuggestions(accountId, t.query).then((list) => {
           if (id === request.current) apply(list)
         })
     },

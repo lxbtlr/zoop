@@ -1,13 +1,20 @@
-import { ArrowDown, Loader2 } from 'lucide-react'
+import { ArrowDown, Loader2, MoreHorizontal, Quote, SmilePlus, Star } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { UserAvatar } from '@/components/shell/Identity'
 import { formatDay, formatTime, sameDay } from '@/lib/format'
 import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
 import { cn } from '@/lib/utils'
+import { actionsFor, runAction } from '@/actions/registry'
+import type { Target } from '@/actions/types'
+import { openMenu } from '@/components/ContextMenuHost'
 import { clientFor } from '@/state/actions'
+import { glyphForCode } from '@/state/emoji'
+import { toggleReaction } from '@/state/message-ops'
+import { parseNarrowKey } from '@/state/narrow'
+import { useApp } from '@/state/store'
 import type { NarrowState } from '@/state/store'
-import type { Message, User } from '@/zulip/types'
+import type { Message, Reaction, User } from '@/zulip/types'
 
 /** Messages from one sender within this window share one header. */
 const GROUP_WINDOW_S = 5 * 60
@@ -18,6 +25,8 @@ const STICK_THRESHOLD = 48
 
 type Props = {
   accountId: string
+  /** Key of the narrow that the list shows; message actions use it. */
+  narrowKey: string
   realmUrl: string
   selfId: number
   narrow: NarrowState | undefined
@@ -130,6 +139,7 @@ export function MessageList(props: Props) {
                 {newDay && <DayDivider timestamp={m.timestamp} />}
                 <MessageRow
                   accountId={props.accountId}
+                  narrowKey={props.narrowKey}
                   message={m}
                   sender={users[m.sender_id]}
                   grouped={grouped}
@@ -166,6 +176,7 @@ function DayDivider({ timestamp }: { timestamp: number }) {
 
 const MessageRow = memo(function MessageRow(props: {
   accountId: string
+  narrowKey: string
   message: Message
   sender: User | undefined
   grouped: boolean
@@ -177,6 +188,7 @@ const MessageRow = memo(function MessageRow(props: {
   const avatar = sender?.avatar_url ?? m.avatar_url
   const avatarUrl = avatar ? new URL(avatar, realmUrl).toString() : null
   const name = sender?.full_name ?? m.sender_full_name
+  const starred = m.flags.includes('starred')
 
   // Uploaded images need the account's credentials.
   useEffect(() => {
@@ -193,25 +205,145 @@ const MessageRow = memo(function MessageRow(props: {
   }, [html, accountId])
 
   return (
-    <div className={cn('group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025]', grouped ? 'py-0.5' : 'pt-2 pb-0.5')}>
+    <div
+      data-ctx="message"
+      data-message-id={m.id}
+      data-narrow-key={props.narrowKey}
+      className={cn(
+        'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025]',
+        grouped ? 'py-0.5' : 'pt-2 pb-0.5',
+        starred && 'bg-amber-400/[0.04]',
+      )}
+    >
       <div className="w-8 shrink-0">
         {grouped ? (
           <span className="invisible block pt-[3px] text-right text-[10px] leading-5 text-muted-foreground tabular-nums group-hover/msg:visible">
             {formatTime(m.timestamp).replace(/\s?[AP]M$/i, '')}
           </span>
         ) : (
-          <UserAvatar src={avatarUrl} name={name} className="mt-0.5" />
+          <span data-ctx="user" data-user-id={m.sender_id}>
+            <UserAvatar src={avatarUrl} name={name} className="mt-0.5" />
+          </span>
         )}
       </div>
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="flex items-baseline gap-2">
-            <span className="truncate text-[13px] font-medium">{name}</span>
+            <span data-ctx="user" data-user-id={m.sender_id} className="truncate text-[13px] font-medium">
+              {name}
+            </span>
             <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatTime(m.timestamp)}</span>
+            {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}
           </div>
         )}
         <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+        {m.last_edit_timestamp !== undefined && <span className="text-[11px] text-muted-foreground/70">(edited)</span>}
+        {m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />}
       </div>
+      <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />
     </div>
   )
 })
+
+/** Reactions under a message, one chip per emoji. Click toggles one's own reaction. */
+function Reactions(props: { accountId: string; message: Message; realmUrl: string }) {
+  const { accountId, message: m } = props
+  const users = useApp((s) => s.sessions[accountId]?.users)
+  const realmEmoji = useApp((s) => s.sessions[accountId]?.realmEmoji)
+  const selfId = useApp((s) => s.sessions[accountId]?.userId)
+
+  const groups = useMemo(() => {
+    const byEmoji = new Map<string, { r: Reaction; userIds: number[] }>()
+    for (const r of m.reactions) {
+      const key = `${r.reaction_type}:${r.emoji_code}`
+      const g = byEmoji.get(key) ?? { r, userIds: [] }
+      g.userIds.push(r.user_id)
+      byEmoji.set(key, g)
+    }
+    return [...byEmoji.entries()]
+  }, [m.reactions])
+
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {groups.map(([key, { r, userIds }]) => {
+        const mine = selfId !== undefined && userIds.includes(selfId)
+        const who = userIds.map((id) => users?.[id]?.full_name ?? 'Someone').join(', ')
+        const custom = r.reaction_type === 'realm_emoji' ? realmEmoji?.[r.emoji_code] : undefined
+        return (
+          <button
+            key={key}
+            title={`${who} reacted with :${r.emoji_name}:`}
+            onClick={() =>
+              void toggleReaction(accountId, m, { name: r.emoji_name, code: r.emoji_code, type: r.reaction_type }).catch(
+                () => {},
+              )
+            }
+            className={cn(
+              'flex h-6 items-center gap-1 rounded-full border px-2 text-[12px] tabular-nums transition-colors hover:border-white/25',
+              mine ? 'border-sky-400/50 bg-sky-400/10 text-sky-200' : 'bg-white/[0.03] text-muted-foreground',
+            )}
+          >
+            {custom ? (
+              <img src={new URL(custom.source_url, props.realmUrl).toString()} alt="" className="size-4 object-contain" />
+            ) : (
+              <span className="text-[14px] leading-none">
+                {r.reaction_type === 'unicode_emoji' ? glyphForCode(r.emoji_code) : `:${r.emoji_name}:`}
+              </span>
+            )}
+            {userIds.length}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Quick actions that show when the pointer is over a message. */
+function HoverToolbar(props: { accountId: string; message: Message; narrowKey: string }) {
+  const target = (): Target | null => {
+    const message = useApp.getState().sessions[props.accountId]?.messages[props.message.id]
+    return message ? { kind: 'message', accountId: props.accountId, message, spec: parseNarrowKey(props.narrowKey) } : null
+  }
+  const run = (id: string) => {
+    const t = target()
+    const action = t && actionsFor(t).find((a) => a.id === id)
+    if (t && action) void runAction(action, t as never)
+  }
+  return (
+    <div
+      className="absolute -top-3 right-3 z-10 hidden items-center rounded-md border bg-popover p-0.5 shadow-md group-hover/msg:flex"
+      // A click on the toolbar must not open the row's menu or start a selection.
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <ToolbarButton label="Add reaction" onClick={() => run('message.react')}>
+        <SmilePlus />
+      </ToolbarButton>
+      <ToolbarButton label="Quote and reply" onClick={() => run('message.quote')}>
+        <Quote />
+      </ToolbarButton>
+      <ToolbarButton
+        label="More actions"
+        onClick={(e) => {
+          const t = target()
+          const r = e.currentTarget.getBoundingClientRect()
+          if (t) openMenu([t], r.left, r.bottom + 4)
+        }}
+      >
+        <MoreHorizontal />
+      </ToolbarButton>
+    </div>
+  )
+}
+
+function ToolbarButton(props: { label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; children: React.ReactNode }) {
+  return (
+    <button
+      aria-label={props.label}
+      title={props.label}
+      onClick={props.onClick}
+      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5"
+    >
+      {props.children}
+    </button>
+  )
+}

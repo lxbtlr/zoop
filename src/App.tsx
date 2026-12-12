@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { ContextMenuHost } from '@/components/ContextMenuHost'
+import { DialogHost } from '@/components/dialogs/DialogHost'
 import { LoginView } from '@/components/login/LoginView'
 import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
@@ -26,6 +28,8 @@ export default function App() {
       ) : (
         <AppShell account={account} />
       )}
+      <ContextMenuHost />
+      <DialogHost />
       <Toaster theme="dark" position="bottom-right" />
     </TooltipProvider>
   )

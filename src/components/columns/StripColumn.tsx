@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
+import { Bell, BellOff, ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { registerColumn } from '@/lib/column-focus'
@@ -103,6 +103,9 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   const narrow = useApp((s) => s.sessions[accountId]?.narrows[key])
   const messages = useApp((s) => s.sessions[accountId]?.messages)
   const users = useApp((s) => s.sessions[accountId]?.users)
+  const policy = useApp((s) =>
+    spec.kind === 'stream' ? (s.sessions[accountId]?.userTopics[spec.streamId]?.[entry.key] ?? 0) : 0,
+  )
 
   const rootRef = useRef<HTMLElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
@@ -148,9 +151,13 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         // The header is the drag handle; it is not a button for the keyboard.
         tabIndex={-1}
         onDoubleClick={() => setCollapsed(accountId, entry.key, true)}
+        data-ctx="column"
+        data-column-key={entry.key}
         className="group/header flex h-10 shrink-0 cursor-grab items-center gap-1.5 border-b pr-2 pl-3.5 active:cursor-grabbing"
       >
         {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
+        {policy === 3 && <Bell className="size-3 shrink-0 text-muted-foreground" aria-label="Followed" />}
+        {policy === 1 && <BellOff className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" />}
         <span className={cn('truncate text-[13px] font-medium', entry.title === '' && 'italic')} title={title}>
           {title}
         </span>
@@ -181,6 +188,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
 
       <MessageList
         accountId={accountId}
+        narrowKey={key}
         realmUrl={account.realmUrl}
         selfId={selfId}
         narrow={narrow}
@@ -191,6 +199,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
 
       <Composer
         accountId={accountId}
+        columnKey={entry.key}
         ref={composerRef}
         placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
         onFocus={onFocus}

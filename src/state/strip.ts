@@ -30,7 +30,8 @@ export function viewEntries(session: Session | undefined, view: ViewKey, prefs: 
         key,
         title: t.name,
         maxId: t.maxId,
-        unread: unread[key]?.length ?? 0,
+        // Muted topics do not count as unread, as in Zulip.
+        unread: session?.userTopics[streamId]?.[key] === 1 ? 0 : (unread[key]?.length ?? 0),
         pinned: pinned.has(key),
         collapsed: collapsed.has(key),
         narrow: { kind: 'stream', streamId, topic: t.name },
@@ -71,9 +72,16 @@ export function computeStrip(session: Session | undefined, view: ViewKey, prefs:
     const e = byKey.get(key)
     if (e) out.push(e)
   }
+  const streamId = viewStreamId(view)
+  const muted = (key: string) => streamId !== null && session?.userTopics[streamId]?.[key] === 1
   let recent = 0
   for (const e of entries) {
     if (e.pinned || hidden.has(e.key)) continue
+    // Muted topics show only when the user opened them.
+    if (muted(e.key)) {
+      if (pulled.has(e.key)) out.push(e)
+      continue
+    }
     const isRecent = recent < RECENT_COLUMN_COUNT
     if (isRecent) recent++
     if (isRecent || pulled.has(e.key) || e.unread > 0) out.push(e)

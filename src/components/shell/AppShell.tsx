@@ -1,4 +1,4 @@
-import { ChannelPicker } from '@/components/ChannelPicker'
+import { CommandPalette } from '@/components/CommandPalette'
 import { Strip } from '@/components/columns/Strip'
 import { useApp, type Account } from '@/state/store'
 import { RealmIcon } from './Identity'
@@ -34,7 +34,7 @@ export function AppShell({ account }: { account: Account }) {
         </main>
         {rightOpen && <RightSidebar account={account} />}
       </div>
-      <ChannelPicker account={account} />
+      <CommandPalette account={account} />
     </div>
   )
 }

@@ -49,7 +49,7 @@ export function LeftSidebar({ account }: { account: Account }) {
         <button
           className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
           aria-label="Open channel"
-          onClick={() => setApp((s) => void (s.channelPickerOpen = true))}
+          onClick={() => setApp((s) => void (s.paletteOpen = true))}
         >
           <Search className="size-4" />
         </button>
@@ -201,6 +201,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
           <button
             key={key}
             onClick={() => open(c.userIds)}
+            {...(c.userIds.length === 1 ? { 'data-ctx': 'user', 'data-user-id': c.userIds[0] } : {})}
             className={cn(
               'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
@@ -304,6 +305,8 @@ function ChannelRow(props: {
   return (
     <button
       onClick={props.onClick}
+      data-ctx="channel"
+      data-stream-id={sub.stream_id}
       className={cn(
         'group flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
         props.active && 'bg-foreground/10 font-medium text-foreground',

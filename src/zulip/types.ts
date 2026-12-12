@@ -62,6 +62,25 @@ export type Subscription = Stream & {
   folder_id?: number | null
 }
 
+export type ReactionType = 'unicode_emoji' | 'realm_emoji' | 'zulip_extra_emoji'
+
+export type Reaction = {
+  emoji_name: string
+  emoji_code: string
+  reaction_type: ReactionType
+  user_id: number
+}
+
+/** Per-topic setting: 0 none, 1 muted, 2 unmuted, 3 followed. */
+export type VisibilityPolicy = 0 | 1 | 2 | 3
+
+export type UserTopic = {
+  stream_id: number
+  topic_name: string
+  last_updated: number
+  visibility_policy: VisibilityPolicy
+}
+
 export type Message = {
   id: number
   sender_id: number
@@ -77,6 +96,7 @@ export type Message = {
   subject: string
   display_recipient: string | { id: number; email: string; full_name: string }[]
   flags: string[]
+  reactions: Reaction[]
   last_edit_timestamp?: number
 }
 
@@ -109,6 +129,14 @@ export type RegisterResponse = {
   channel_folders?: ChannelFolder[]
   realm_emoji?: Record<string, RealmEmoji>
   max_file_upload_size_mib?: number
+  user_topics?: UserTopic[]
+  /** URL of Zulip's Unicode emoji table (`code_to_names`). Feature level 140. */
+  server_emoji_data_url?: string
+  realm_allow_message_editing?: boolean
+  /** Seconds after sending that a message stays editable. Null: no limit. */
+  realm_message_content_edit_limit_seconds?: number | null
+  /** Seconds after sending that a message stays deletable. Null: no limit. */
+  realm_message_content_delete_limit_seconds?: number | null
   max_message_id: number
 }
 

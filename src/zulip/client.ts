@@ -1,5 +1,7 @@
 import { fetch } from '@tauri-apps/plugin-http'
 import type {
+  ReactionType,
+  VisibilityPolicy,
   GetMessagesResponse,
   Narrow,
   RegisterResponse,
@@ -136,6 +138,7 @@ export class ZulipClient {
       'message',
       'update_message_flags',
       'recent_private_conversations',
+      'user_topic',
     ]
     const eventTypes = [
       'message',
@@ -147,6 +150,8 @@ export class ZulipClient {
       'realm_user',
       'realm',
       'realm_emoji',
+      'reaction',
+      'user_topic',
     ]
     if (featureLevel >= 389) {
       fetchTypes.push('channel_folders')
@@ -230,6 +235,13 @@ export class ZulipClient {
     return { url: (data.url ?? data.uri)!, filename: data.filename ?? file.name }
   }
 
+  /** Fetches a JSON file from the server, such as the emoji table. */
+  async getJson<T>(url: string): Promise<T> {
+    const res = await fetch(url, { headers: { Authorization: this.auth } })
+    if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
+    return (await res.json()) as T
+  }
+
   private readonly blobUrls = new Map<string, Promise<string>>()
 
   /**
@@ -247,6 +259,69 @@ export class ZulipClient {
       this.blobUrls.set(url, pending)
     }
     return pending
+  }
+
+  addReaction(messageId: number, emoji: { name: string; code: string; type: ReactionType }): Promise<unknown> {
+    return this.call('POST', `/messages/${messageId}/reactions`, {
+      emoji_name: emoji.name,
+      emoji_code: emoji.code,
+      reaction_type: emoji.type,
+    })
+  }
+
+  removeReaction(messageId: number, emoji: { name: string; code: string; type: ReactionType }): Promise<unknown> {
+    return this.call('DELETE', `/messages/${messageId}/reactions`, {
+      emoji_name: emoji.name,
+      emoji_code: emoji.code,
+      reaction_type: emoji.type,
+    })
+  }
+
+  /** The Markdown source of a message. `raw_content` is the field before feature level 120. */
+  async getRawContent(messageId: number): Promise<string> {
+    const res = await this.call<{ message?: { content: string }; raw_content?: string }>(
+      'GET',
+      `/messages/${messageId}`,
+      { apply_markdown: false },
+    )
+    return res.message?.content ?? res.raw_content ?? ''
+  }
+
+  editContent(messageId: number, content: string): Promise<unknown> {
+    return this.call('PATCH', `/messages/${messageId}`, { content })
+  }
+
+  /** Renames or moves the messages of a topic, starting from `messageId`. */
+  moveMessages(
+    messageId: number,
+    to: { topic?: string; streamId?: number },
+    propagateMode: 'change_one' | 'change_later' | 'change_all',
+  ): Promise<unknown> {
+    return this.call('PATCH', `/messages/${messageId}`, {
+      topic: to.topic,
+      stream_id: to.streamId,
+      propagate_mode: propagateMode,
+    })
+  }
+
+  deleteMessage(messageId: number): Promise<unknown> {
+    return this.call('DELETE', `/messages/${messageId}`)
+  }
+
+  setFlag(messageIds: number[], flag: 'read' | 'starred', op: 'add' | 'remove'): Promise<unknown> {
+    return this.call('POST', '/messages/flags', { messages: messageIds, op, flag })
+  }
+
+  /** Sets mute or follow for a topic. Feature level 170. */
+  setTopicVisibility(streamId: number, topic: string, policy: VisibilityPolicy): Promise<unknown> {
+    return this.call('POST', '/user_topics', { stream_id: streamId, topic, visibility_policy: policy })
+  }
+
+  /** Changes one of the user's settings for a channel, such as `is_muted` or `pin_to_top`. */
+  setSubscriptionProperty(streamId: number, property: string, value: unknown): Promise<unknown> {
+    return this.call('POST', '/users/me/subscriptions/properties', {
+      subscription_data: [{ stream_id: streamId, property, value }],
+    })
   }
 
   markRead(messageIds: number[]): Promise<unknown> {

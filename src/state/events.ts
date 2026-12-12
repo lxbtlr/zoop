@@ -1,4 +1,14 @@
-import type { ChannelFolder, Message, RealmEmoji, RegisterResponse, Subscription, User, ZulipEvent } from '@/zulip/types'
+import type {
+  ChannelFolder,
+  Message,
+  Reaction,
+  RealmEmoji,
+  RegisterResponse,
+  Subscription,
+  User,
+  VisibilityPolicy,
+  ZulipEvent,
+} from '@/zulip/types'
 import { dmKey, dmParticipants, matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
 import { emptySession, type Session } from './store'
 
@@ -13,6 +23,13 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   for (const sub of snap.subscriptions) s.subscriptions[sub.stream_id] = sub
   s.folders = snap.channel_folders ?? []
   s.realmEmoji = snap.realm_emoji ?? {}
+  s.emojiDataUrl = snap.server_emoji_data_url ?? null
+  s.realm = {
+    allowEditing: snap.realm_allow_message_editing ?? true,
+    editLimitSeconds: snap.realm_message_content_edit_limit_seconds ?? null,
+    deleteLimitSeconds: snap.realm_message_content_delete_limit_seconds ?? null,
+  }
+  for (const t of snap.user_topics ?? []) setTopicPolicy(s, t.stream_id, t.topic_name, t.visibility_policy)
 
   for (const entry of snap.unread_msgs.streams) {
     for (const id of entry.unread_message_ids) addUnreadId(s, entry.stream_id, entry.topic, id)
@@ -34,6 +51,14 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   }
   return s
 }
+
+function setTopicPolicy(s: Session, streamId: number, topic: string, policy: VisibilityPolicy) {
+  const byTopic = (s.userTopics[streamId] ??= {})
+  if (policy === 0) delete byTopic[topicKey(topic)]
+  else byTopic[topicKey(topic)] = policy
+}
+
+const sameEmoji = (a: Reaction, b: Reaction) => a.reaction_type === b.reaction_type && a.emoji_code === b.emoji_code
 
 function addUnreadId(s: Session, streamId: number, topic: string, id: number) {
   const byTopic = (s.unread[streamId] ??= {})
@@ -114,6 +139,7 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
   switch (e.type) {
     case 'message': {
       const m = { ...(e.message as Message), flags: (e.flags as string[]) ?? [] }
+      m.reactions ??= []
       insertMessage(s, m)
       const unread = !m.flags.includes('read')
       if (m.type === 'stream' && m.stream_id !== undefined) {
@@ -171,20 +197,21 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
     }
 
     case 'update_message_flags': {
-      if (e.flag !== 'read') break
+      const flag = e.flag as string
       const ids = (e.messages as number[]) ?? []
+      for (const id of ids) {
+        const m = s.messages[id]
+        if (!m) continue
+        if (e.op === 'add' && !m.flags.includes(flag)) m.flags.push(flag)
+        if (e.op === 'remove') m.flags = m.flags.filter((f) => f !== flag)
+      }
+      if (flag !== 'read') break
       if (e.op === 'add') {
-        for (const id of ids) {
-          const m = s.messages[id]
-          if (m && !m.flags.includes('read')) m.flags.push('read')
-        }
         takeUnread(s, new Set(ids))
       } else if (e.op === 'remove') {
         type Detail = { type: string; stream_id?: number; topic?: string; user_ids?: number[] }
         const details = (e.message_details ?? {}) as Record<string, Detail>
         for (const id of ids) {
-          const m = s.messages[id]
-          if (m) m.flags = m.flags.filter((f) => f !== 'read')
           const d = details[String(id)]
           if (d?.type === 'stream' && d.stream_id !== undefined && d.topic !== undefined) {
             addUnreadId(s, d.stream_id, d.topic, id)
@@ -193,6 +220,28 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
           }
         }
       }
+      break
+    }
+
+    case 'reaction': {
+      const m = s.messages[e.message_id as number]
+      if (!m) break
+      const r: Reaction = {
+        emoji_name: e.emoji_name as string,
+        emoji_code: e.emoji_code as string,
+        reaction_type: e.reaction_type as Reaction['reaction_type'],
+        user_id: e.user_id as number,
+      }
+      if (e.op === 'add') {
+        if (!m.reactions.some((x) => sameEmoji(x, r) && x.user_id === r.user_id)) m.reactions.push(r)
+      } else if (e.op === 'remove') {
+        m.reactions = m.reactions.filter((x) => !(sameEmoji(x, r) && x.user_id === r.user_id))
+      }
+      break
+    }
+
+    case 'user_topic': {
+      setTopicPolicy(s, e.stream_id as number, e.topic_name as string, e.visibility_policy as VisibilityPolicy)
       break
     }
 

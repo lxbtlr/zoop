@@ -23,7 +23,7 @@ export function Strip({ account }: { account: Account }) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
         <p>Select a channel to see its topics.</p>
-        <Button variant="outline" size="sm" onClick={() => setApp((s) => void (s.channelPickerOpen = true))}>
+        <Button variant="outline" size="sm" onClick={() => setApp((s) => void (s.paletteOpen = true))}>
           Find a channel
           <Kbd>{modKey}K</Kbd>
         </Button>

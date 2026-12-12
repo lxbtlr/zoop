@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { QueueStatus } from '@/zulip/event-queue'
-import type { ChannelFolder, Message, RealmEmoji, Subscription, User } from '@/zulip/types'
+import type { ChannelFolder, Message, RealmEmoji, Subscription, User, VisibilityPolicy } from '@/zulip/types'
 
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
@@ -69,6 +69,12 @@ export type Session = {
   subscriptions: Record<number, Subscription>
   folders: ChannelFolder[]
   realmEmoji: Record<string, RealmEmoji>
+  /** URL of Zulip's Unicode emoji table. */
+  emojiDataUrl: string | null
+  /** Message edit and delete rules of the organization. */
+  realm: { allowEditing: boolean; editLimitSeconds: number | null; deleteLimitSeconds: number | null }
+  /** Topic mute and follow settings, by stream id, then by topic key. */
+  userTopics: Record<number, Record<string, VisibilityPolicy>>
   /** Unread stream message ids, by stream id, then by topic key. */
   unread: Record<number, Record<string, number[]>>
   /** Unread DM ids, by DM key. */
@@ -100,7 +106,7 @@ export type AppState = {
   rightSidebarOpen: boolean
   /** True while the add-organization flow shows over the signed-in app. */
   addingAccount: boolean
-  channelPickerOpen: boolean
+  paletteOpen: boolean
 }
 
 export const emptySession = (): Session => ({
@@ -111,6 +117,9 @@ export const emptySession = (): Session => ({
   subscriptions: {},
   folders: [],
   realmEmoji: {},
+  emojiDataUrl: null,
+  realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null },
+  userTopics: {},
   unread: {},
   unreadDm: {},
   topics: {},
@@ -135,7 +144,7 @@ export const useApp = create<AppState>()(
     leftSidebarOpen: true,
     rightSidebarOpen: false,
     addingAccount: false,
-    channelPickerOpen: false,
+    paletteOpen: false,
   })),
 )
 
@@ -149,12 +158,17 @@ export function useSession(accountId: string | null | undefined): Session | unde
   return useApp((s) => (accountId ? s.sessions[accountId] : undefined))
 }
 
-/** Total unread count of one stream. */
+export const topicPolicy = (session: Session | undefined, streamId: number, key: string): VisibilityPolicy =>
+  session?.userTopics[streamId]?.[key] ?? 0
+
+/** Total unread count of one stream. Muted topics do not count. */
 export function streamUnread(session: Session | undefined, streamId: number): number {
   const byTopic = session?.unread[streamId]
   if (!byTopic) return 0
   let n = 0
-  for (const ids of Object.values(byTopic)) n += ids.length
+  for (const [key, ids] of Object.entries(byTopic)) {
+    if (topicPolicy(session, streamId, key) !== 1) n += ids.length
+  }
   return n
 }
 

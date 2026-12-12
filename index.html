@@ -7,13 +7,14 @@
          interactive-widget: the on-screen keyboard shrinks the page, so the composer stays above it. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#090909" />
-    <!-- Installable web app. iOS reads its own tags: the status bar shows
-         over the page, which keeps clear of it with the safe-area insets. -->
+    <!-- Installable web app. iOS reads its own tags. The status bar has its
+         own black strip, and the page starts below it: under a translucent
+         status bar, iOS draws a blur gradient over the top of the page. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Zoop" />
     <title>Zoop</title>
   </head>

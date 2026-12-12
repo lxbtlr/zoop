@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useStrip } from '@/hooks/useStrip'
 import { setDisplayedOrder } from '@/lib/column-focus'
+import { PeopleToggle, SidebarToggle } from '@/components/shell/TitleBar'
 import { modKey } from '@/lib/platform'
+import { platform } from '@/platform'
 import { cn } from '@/lib/utils'
 import { viewMeta } from '@/lib/view-meta'
 import { ensureRecent, ensureTopics, focusColumn, setDraftOpen, setLayout, setPinnedOrder, unpinColumn } from '@/state/actions'
@@ -14,6 +16,9 @@ import type { StripEntry } from '@/state/strip'
 import { effectiveLayout, setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
 import { COLUMN_WIDTH, StripColumn } from './StripColumn'
+
+/** True in a browser, where the main header holds the sidebar toggles. */
+const web = platform.kind === 'web'
 
 /** The main panel: a header for the selected view and its columns. */
 export function Strip({ account }: { account: Account }) {
@@ -24,12 +29,22 @@ export function Strip({ account }: { account: Account }) {
 
   if (!view || (streamId !== null && !sub)) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-        <p>Select a channel to see its topics.</p>
-        <Button variant="outline" size="sm" onClick={() => setApp((s) => void (s.paletteOpen = true))}>
-          Find a channel
-          <Kbd>{modKey}K</Kbd>
-        </Button>
+      <div className="flex h-full flex-col">
+        {web && (
+          <header className="flex h-11 shrink-0 items-center px-2">
+            <SidebarToggle />
+            <span className="ml-auto">
+              <PeopleToggle />
+            </span>
+          </header>
+        )}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+          <p>Select a channel to see its topics.</p>
+          <Button variant="outline" size="sm" onClick={() => setApp((s) => void (s.paletteOpen = true))}>
+            Find a channel
+            <Kbd>{modKey}K</Kbd>
+          </Button>
+        </div>
       </div>
     )
   }
@@ -38,7 +53,9 @@ export function Strip({ account }: { account: Account }) {
   const canCompose = streamId !== null || view === 'dm'
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3.5">
+      {/* A container: narrow headers drop the text labels first. */}
+      <header className={cn('@container flex h-11 shrink-0 items-center gap-2 border-b', web ? 'px-2' : 'px-3.5')}>
+        {web && <SidebarToggle />}
         <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
         <span className="truncate font-medium">{meta.title}</span>
         <ColumnCount accountId={account.id} view={view} />
@@ -53,9 +70,10 @@ export function Strip({ account }: { account: Account }) {
             )}
           >
             <Plus className="size-3.5" />
-            {streamId === null ? 'New message' : 'New topic'}
+            <span className="@max-md:hidden">{streamId === null ? 'New message' : 'New topic'}</span>
           </button>
         )}
+        {web && <PeopleToggle />}
       </header>
 
       <Columns key={view} account={account} view={view} streamName={sub?.name} />
@@ -85,7 +103,7 @@ function LayoutSwitch({ className }: { className?: string }) {
           )}
         >
           <o.icon className="size-3.5" />
-          {o.label}
+          <span className="@max-lg:hidden">{o.label}</span>
         </button>
       ))}
     </div>
@@ -104,7 +122,7 @@ function ColumnCount({ accountId, view }: { accountId: string; view: ViewKey }) 
   if (!count) return null
   const noun = streamId === null ? 'conversation' : 'topic'
   return (
-    <span className="text-muted-foreground">
+    <span className="shrink-0 text-muted-foreground @max-xl:hidden">
       {count} {count === 1 ? noun : `${noun}s`}
     </span>
   )

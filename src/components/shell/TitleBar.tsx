@@ -11,9 +11,6 @@ import { setApp, useApp } from '@/state/store'
 const TRAFFIC_LIGHT_INSET = isMac && platform.kind === 'desktop' ? 88 : 8
 
 export function TitleBar({ children }: { children?: ReactNode }) {
-  const leftOpen = useApp((s) => s.leftSidebarOpen)
-  const rightOpen = useApp((s) => s.rightSidebarOpen)
-
   return (
     <header
       // `deep`: the whole subtree drags the window, except buttons and other controls.
@@ -21,28 +18,44 @@ export function TitleBar({ children }: { children?: ReactNode }) {
       className="flex h-11 shrink-0 items-center gap-1 pr-2"
       style={{ paddingLeft: TRAFFIC_LIGHT_INSET }}
     >
-      <ChromeButton
-        label="Toggle sidebar"
-        shortcut={`${modKey}\\`}
-        active={leftOpen}
-        onClick={() => setApp((s) => void (s.leftSidebarOpen = !s.leftSidebarOpen))}
-      >
-        <PanelLeft />
-      </ChromeButton>
+      <SidebarToggle />
 
       <div className="flex min-w-0 flex-1 items-center gap-2 px-2">
         {children}
       </div>
 
-      <ChromeButton
-        label="Toggle people"
-        shortcut={`${modKey}⇧\\`}
-        active={rightOpen}
-        onClick={() => setApp((s) => void (s.rightSidebarOpen = !s.rightSidebarOpen))}
-      >
-        <PanelRight />
-      </ChromeButton>
+      <PeopleToggle />
     </header>
+  )
+}
+
+/** Shows or hides the left sidebar. */
+export function SidebarToggle() {
+  const open = useApp((s) => s.leftSidebarOpen)
+  return (
+    <ChromeButton
+      label="Toggle sidebar"
+      shortcut={`${modKey}\\`}
+      active={open}
+      onClick={() => setApp((s) => void (s.leftSidebarOpen = !s.leftSidebarOpen))}
+    >
+      <PanelLeft />
+    </ChromeButton>
+  )
+}
+
+/** Shows or hides the people list. */
+export function PeopleToggle() {
+  const open = useApp((s) => s.rightSidebarOpen)
+  return (
+    <ChromeButton
+      label="Toggle people"
+      shortcut={`${modKey}⇧\\`}
+      active={open}
+      onClick={() => setApp((s) => void (s.rightSidebarOpen = !s.rightSidebarOpen))}
+    >
+      <PanelRight />
+    </ChromeButton>
   )
 }
 

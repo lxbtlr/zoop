@@ -30,3 +30,19 @@ export function focusColumnComposer(key: string): void {
   n.root.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
   n.composer?.focus({ preventScroll: true })
 }
+
+/**
+ * The composer that typing outside a text field goes to: the focused
+ * column's, or else the leftmost composer that shows in `area`. Returns
+ * the column key, or null when no composer qualifies.
+ */
+export function typingTarget(focused: string | null, area: DOMRect): string | null {
+  if (focused && nodes.get(focused)?.composer) return focused
+  for (const key of displayedOrder) {
+    const n = nodes.get(key)
+    if (!n?.composer) continue
+    const r = n.root.getBoundingClientRect()
+    if (r.width > 0 && r.right > area.left && r.left < area.right) return key
+  }
+  return null
+}

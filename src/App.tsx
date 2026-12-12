@@ -8,6 +8,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
+import { useTypeToFocus } from '@/hooks/useTypeToFocus'
 import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
 import { boot } from '@/state/actions'
@@ -31,6 +32,7 @@ export default function App() {
     if (signedIn) void promptForNotifications()
   }, [signedIn])
   useKeybinds()
+  useTypeToFocus()
 
   return (
     <TooltipProvider delayDuration={400}>

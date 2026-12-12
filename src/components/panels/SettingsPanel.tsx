@@ -51,6 +51,9 @@ export function SettingsPanel({ section }: { section: SettingsSection }) {
   )
 }
 
+/** In a browser, the settings name browser things: a tab, not a dock icon. */
+const web = platform.kind === 'web'
+
 // --- Notifications -----------------------------------------------------------------
 
 type BoolSetting = {
@@ -94,7 +97,7 @@ function NotificationSettingsView() {
       <PanelSection title="Permission">
         <PermissionRow />
       </PanelSection>
-      <PanelSection title="Desktop notifications">
+      <PanelSection title={web ? 'Notifications' : 'Desktop notifications'}>
         {toggle('enable_desktop_notifications', 'Direct messages and mentions')}
         {toggle('enable_followed_topic_desktop_notifications', 'Followed topics')}
         {toggle('enable_stream_desktop_notifications', 'Channel messages', 'Channels can override this in their settings.')}
@@ -106,7 +109,10 @@ function NotificationSettingsView() {
         {toggle('enable_followed_topic_audible_notifications', 'Followed topics')}
         {toggle('enable_stream_audible_notifications', 'Channel messages')}
       </PanelSection>
-      <PanelSection title="Dock badge" description="What the unread count on the app icon counts.">
+      <PanelSection
+        title={web ? 'Unread count in the tab title' : 'Dock badge'}
+        description={web ? 'What the number before the page title counts.' : 'What the unread count on the app icon counts.'}
+      >
         {BADGE_OPTIONS.map((o) => (
           <PanelRow key={o.value} label={o.label}>
             <input

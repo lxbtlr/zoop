@@ -1,5 +1,5 @@
 import { platform } from '@/platform'
-import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type ViewKey } from './store'
+import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type MessageDensity, type ViewKey } from './store'
 
 /** The part of AppState that survives a restart. API keys are not here. */
 type Persisted = {
@@ -14,7 +14,7 @@ type Persisted = {
   layout?: 'columns' | 'focus'
   drafts?: Record<string, Record<string, Draft>>
   textScale?: number
-  messageDensity?: 'default' | 'compact'
+  messageDensity?: MessageDensity
 }
 
 type Saved = Record<string, unknown> & { version?: number }

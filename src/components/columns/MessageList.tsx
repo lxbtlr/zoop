@@ -302,7 +302,9 @@ const MessageRow = memo(function MessageRow(props: {
   const avatarUrl = avatar ? new URL(avatar, realmUrl).toString() : null
   const name = sender?.full_name ?? m.sender_full_name
   const starred = m.flags.includes('starred')
-  const compact = useApp((s) => s.messageDensity === 'compact')
+  const density = useApp((s) => s.messageDensity)
+  const compact = density === 'compact'
+  const own = useApp((s) => s.sessions[accountId]?.userId === m.sender_id)
   const editing = useMessageEdit(
     (s) => s.current?.accountId === accountId && s.current.messageId === m.id && s.current.narrowKey === props.narrowKey,
   )
@@ -321,6 +323,87 @@ const MessageRow = memo(function MessageRow(props: {
     }
     // After an edit, the content shows again and its images load again.
   }, [html, accountId, editing])
+
+  const body = editing ? (
+    <MessageEditor accountId={accountId} message={m} />
+  ) : (
+    <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+  )
+  const reactions = m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />
+  const toolbar = !m.local_echo && !editing && (
+    <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} side={density === 'bubbles' && own ? 'left' : 'right'} />
+  )
+  const rowProps = {
+    // A local echo has no server id yet, so it offers no actions.
+    'data-ctx': m.local_echo ? undefined : 'message',
+    'data-message-id': m.id,
+    'data-narrow-key': props.narrowKey,
+  }
+
+  if (density === 'bubbles') {
+    return (
+      <div
+        {...rowProps}
+        title={m.local_echo ? 'Sending…' : undefined}
+        className={cn(
+          'group/msg relative flex gap-2 px-3 max-md:px-1.5',
+          own ? 'justify-end' : 'justify-start',
+          grouped ? 'pt-0.5' : 'pt-2.5',
+          m.local_echo && 'opacity-60',
+        )}
+      >
+        {/* Others' messages: the avatar once per group, as in group chats. */}
+        {!own && (
+          <div className="w-7 shrink-0">
+            {!grouped && (
+              <button
+                data-ctx="user"
+                data-user-id={m.sender_id}
+                aria-label={`View ${name}'s profile`}
+                onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
+                className="mt-4"
+              >
+                <UserAvatar src={avatarUrl} name={name} className="size-7 rounded-full" />
+              </button>
+            )}
+          </div>
+        )}
+        <div className={cn('flex max-w-[80%] min-w-0 flex-col', own ? 'items-end' : 'items-start', editing && 'w-full')}>
+          {!own && !grouped && (
+            <div className="mb-0.5 flex items-center gap-1 px-2.5 text-[0.6875rem] font-medium text-muted-foreground">
+              <button
+                data-ctx="user"
+                data-user-id={m.sender_id}
+                onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
+                className="truncate hover:underline"
+              >
+                {name}
+              </button>
+              <StatusEmoji accountId={accountId} userId={m.sender_id} />
+            </div>
+          )}
+          <div
+            className={cn(
+              'max-w-full min-w-0 rounded-2xl px-3 py-1.5',
+              own ? 'bubble-own bg-[oklch(0.38_0.09_255)]' : 'bg-foreground/[0.07]',
+              // Consecutive messages: the corner on the sender's side is square, as in iMessage.
+              grouped && (own ? 'rounded-tr-md' : 'rounded-tl-md'),
+              editing && 'w-full',
+            )}
+          >
+            {body}
+            <div className="flex items-center justify-end gap-1 text-[0.625rem] text-foreground/50 tabular-nums">
+              {starred && <Star className="size-2.5 fill-amber-400 text-amber-400" />}
+              {m.last_edit_timestamp !== undefined && <span>edited</span>}
+              <span>{formatTime(m.timestamp)}</span>
+            </div>
+          </div>
+          {reactions}
+        </div>
+        {toolbar}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -375,15 +458,11 @@ const MessageRow = memo(function MessageRow(props: {
             {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}
           </div>
         )}
-        {editing ? (
-          <MessageEditor accountId={accountId} message={m} />
-        ) : (
-          <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
-        )}
+        {body}
         {m.last_edit_timestamp !== undefined && <span className="text-[0.6875rem] text-muted-foreground/70">(edited)</span>}
-        {m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />}
+        {reactions}
       </div>
-      {!m.local_echo && !editing && <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />}
+      {toolbar}
     </div>
   )
 })
@@ -442,7 +521,8 @@ function Reactions(props: { accountId: string; message: Message; realmUrl: strin
 }
 
 /** Quick actions that show when the pointer is over a message. */
-function HoverToolbar(props: { accountId: string; message: Message; narrowKey: string }) {
+/** Actions on the hover of a message. `side`: the corner it sits in; bubbles of the user's own messages put it on the left. */
+function HoverToolbar(props: { accountId: string; message: Message; narrowKey: string; side: 'left' | 'right' }) {
   const target = (): Target | null => {
     const message = useApp.getState().sessions[props.accountId]?.messages[props.message.id]
     return message ? { kind: 'message', accountId: props.accountId, message, spec: parseNarrowKey(props.narrowKey) } : null
@@ -455,7 +535,7 @@ function HoverToolbar(props: { accountId: string; message: Message; narrowKey: s
   return (
     <div
       data-hover-toolbar
-      className="absolute -top-3 right-3 z-10 hidden items-center rounded-md border bg-popover p-0.5 shadow-md group-hover/msg:flex"
+      className={cn('absolute -top-3 z-10 hidden items-center rounded-md border bg-popover p-0.5 shadow-md group-hover/msg:flex', props.side === 'left' ? 'left-3' : 'right-3')}
       // A click on the toolbar must not open the row's menu or start a selection.
       onMouseDown={(e) => e.preventDefault()}
     >

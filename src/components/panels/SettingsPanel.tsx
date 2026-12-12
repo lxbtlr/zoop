@@ -205,6 +205,15 @@ function AppearanceSettings() {
             className="size-4 accent-foreground"
           />
         </PanelRow>
+        <PanelRow label="Bubbles" description="Chat bubbles, as in messaging apps: your messages on the right.">
+          <input
+            type="radio"
+            name="density"
+            checked={density === 'bubbles'}
+            onChange={() => setApp((s) => void (s.messageDensity = 'bubbles'))}
+            className="size-4 accent-foreground"
+          />
+        </PanelRow>
       </PanelSection>
       <PanelSection title="Layout" description="How a view shows its conversations.">
         <PanelRow label="Columns" description="All conversations side by side.">

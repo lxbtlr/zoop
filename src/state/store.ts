@@ -148,6 +148,8 @@ export type Session = {
   narrows: Record<string, NarrowState>
 }
 
+export type MessageDensity = 'default' | 'compact' | 'bubbles'
+
 /** An unsent message. `topic` belongs to a draft of a new topic. */
 export type Draft = { content: string; topic?: string }
 
@@ -178,8 +180,11 @@ export type AppState = {
   columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
   /** Size of text and spacing, as a factor of the default (see text-scale.ts). */
   textScale: number
-  /** How messages show. Compact: no profile pictures, less space between messages. */
-  messageDensity: 'default' | 'compact'
+  /**
+   * How messages show. Compact: no profile pictures, less space between
+   * messages. Bubbles: chat bubbles, the user's own on the right.
+   */
+  messageDensity: MessageDensity
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */

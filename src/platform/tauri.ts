@@ -8,7 +8,6 @@ import type { Platform } from './types'
 
 const KEY = 'state'
 let store: Store | null = null
-let permission: Promise<boolean> | null = null
 
 /** The desktop app. API keys live in the OS keychain. */
 export const platform: Platform = {
@@ -27,13 +26,20 @@ export const platform: Platform = {
     get: (account) => invoke<string | null>('secret_get', { account }),
     delete: (account) => invoke<void>('secret_delete', { account }),
   },
+  // macOS asks the user the first time the app requests permission.
   notify: async ({ title, body, sound }) => {
-    permission ??= isPermissionGranted()
-      .then(async (granted) => granted || (await requestPermission()) === 'granted')
-      .catch(() => false)
-    if (!(await permission)) return
+    if ((await platform.notificationPermission.request()) !== 'granted') return
     // The macOS system sound for notifications.
     sendNotification({ title, body, ...(sound ? { sound: 'Ping' } : {}) })
+  },
+  notificationPermission: {
+    // The plugin does not tell "denied" from "not asked yet".
+    get: async () => ((await isPermissionGranted().catch(() => false)) ? 'granted' : 'default'),
+    request: async () => {
+      if (await isPermissionGranted().catch(() => false)) return 'granted'
+      const result = await requestPermission().catch(() => 'denied' as const)
+      return result === 'granted' ? 'granted' : 'denied'
+    },
   },
   setBadge: (count) =>
     void getCurrentWindow()

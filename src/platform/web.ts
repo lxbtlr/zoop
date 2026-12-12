@@ -24,11 +24,14 @@ export const platform: Platform = {
     get: async (account) => localStorage.getItem(secretKey(account)),
     delete: async (account) => localStorage.removeItem(secretKey(account)),
   },
-  // Browsers play their own sound, or none, with a notification.
+  // Browsers play their own sound, or none, with a notification. Permission
+  // comes from a click: Settings, or the prompt after sign-in.
   notify: async ({ title, body }) => {
-    if (!('Notification' in window)) return
-    if (Notification.permission === 'default') await Notification.requestPermission()
-    if (Notification.permission === 'granted') new Notification(title, { body })
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body })
+  },
+  notificationPermission: {
+    get: async () => ('Notification' in window ? Notification.permission : 'unsupported'),
+    request: async () => ('Notification' in window ? Notification.requestPermission() : 'unsupported'),
   },
   setBadge: (count) => {
     document.title = count > 0 ? `(${count}) ${baseTitle}` : baseTitle

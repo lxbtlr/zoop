@@ -7,6 +7,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
+import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
 import { boot } from '@/state/actions'
 import { useActiveAccount, useApp } from '@/state/store'
@@ -24,6 +25,10 @@ export default function App() {
     })
   }, [])
   useEffect(startBadge, [])
+  const signedIn = !!account
+  useEffect(() => {
+    if (signedIn) void promptForNotifications()
+  }, [signedIn])
   useKeybinds()
 
   return (

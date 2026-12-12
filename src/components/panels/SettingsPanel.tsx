@@ -1,4 +1,5 @@
 import { Bell, Keyboard, LogOut, Palette, Plus, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { RealmIcon } from '@/components/shell/Identity'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,8 @@ import { cn } from '@/lib/utils'
 import { clientFor, setLayout, signOut } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
 import { setApp, useActiveAccount, useApp } from '@/state/store'
+import { platform } from '@/platform'
+import type { NotificationState } from '@/platform/types'
 import type { NotificationSettings } from '@/zulip/types'
 import { PanelRow, PanelSection } from './PanelHost'
 import { closePanels, openPanel, type SettingsSection } from './panel-store'
@@ -88,6 +91,9 @@ function NotificationSettingsView() {
       <p className="text-[12px] text-muted-foreground">
         These are your Zulip settings for {account.realmName}; the web app and mobile apps use them too.
       </p>
+      <PanelSection title="Permission">
+        <PermissionRow />
+      </PanelSection>
       <PanelSection title="Desktop notifications">
         {toggle('enable_desktop_notifications', 'Direct messages and mentions')}
         {toggle('enable_followed_topic_desktop_notifications', 'Followed topics')}
@@ -114,6 +120,34 @@ function NotificationSettingsView() {
         ))}
       </PanelSection>
     </>
+  )
+}
+
+/** Whether the system or the browser lets Zoop show notifications, with a button to ask. */
+function PermissionRow() {
+  const [state, setState] = useState<NotificationState | null>(null)
+  useEffect(() => {
+    void platform.notificationPermission.get().then(setState)
+  }, [])
+  const where = platform.kind === 'web' ? 'this browser' : 'this computer'
+  const description =
+    state === 'granted'
+      ? `Zoop can show notifications on ${where}.`
+      : state === 'denied'
+        ? platform.kind === 'web'
+          ? "Blocked. Allow notifications for this site in the browser's site settings."
+          : 'Blocked. Allow notifications for Zoop in the system settings.'
+        : state === 'unsupported'
+          ? 'This browser does not support notifications.'
+          : `Zoop cannot show notifications on ${where} yet.`
+  return (
+    <PanelRow label={platform.kind === 'web' ? 'Browser notifications' : 'System notifications'} description={description}>
+      {state === 'default' && (
+        <Button size="sm" onClick={() => void platform.notificationPermission.request().then(setState)}>
+          Turn on
+        </Button>
+      )}
+    </PanelRow>
   )
 }
 

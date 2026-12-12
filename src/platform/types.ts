@@ -3,6 +3,9 @@
  * browser. The build chooses the implementation: `@/platform` resolves to
  * `tauri.ts` or `web.ts`.
  */
+/** `default`: the user has not decided yet. */
+export type NotificationState = 'granted' | 'denied' | 'default' | 'unsupported'
+
 export type Platform = {
   kind: 'desktop' | 'web'
   /** HTTP to Zulip servers. */
@@ -18,8 +21,13 @@ export type Platform = {
     get: (account: string) => Promise<string | null>
     delete: (account: string) => Promise<void>
   }
-  /** Shows a system notification. Asks for permission the first time. */
+  /** Shows a system notification, if the user allows notifications. */
   notify: (n: { title: string; body: string; sound: boolean }) => Promise<void>
+  /** The user's permission for notifications. `request` must run from a click in browsers. */
+  notificationPermission: {
+    get: () => Promise<NotificationState>
+    request: () => Promise<NotificationState>
+  }
   /** The unread count on the dock icon or the browser tab. Zero clears it. */
   setBadge: (count: number) => void
   /** Opens a URL in the user's browser. */

@@ -68,6 +68,7 @@ export async function boot(): Promise<void> {
     s.leftSidebarOpen = saved.leftSidebarOpen ?? true
     s.rightSidebarOpen = saved.rightSidebarOpen ?? false
     s.layout = saved.layout ?? 'columns'
+    s.drafts = saved.drafts ?? {}
     s.hydrated = true
   })
   startPersisting()
@@ -259,6 +260,7 @@ export async function signOut(accountId: string): Promise<void> {
     delete s.collapsedSections[accountId]
     delete s.focusedColumn[accountId]
     delete s.draftOpen[accountId]
+    delete s.drafts[accountId]
     if (s.activeAccountId === accountId) s.activeAccountId = s.accounts[0]?.id ?? null
   })
 }

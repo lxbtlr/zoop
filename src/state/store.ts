@@ -147,6 +147,9 @@ export type Session = {
   narrows: Record<string, NarrowState>
 }
 
+/** An unsent message. `topic` belongs to a draft of a new topic. */
+export type Draft = { content: string; topic?: string }
+
 export type OrgSettings = {
   topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'
   /** -1 or null: forever. */
@@ -172,6 +175,8 @@ export type AppState = {
   activeView: Record<string, ViewKey | null>
   /** Column arrangement, by account id, then by view. */
   columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
+  /** Unsent messages, by account id, then by draft key (see drafts.ts). */
+  drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
   collapsedSections: Record<string, string[]>
   /** Column key of the focused column, by account id. */
@@ -260,6 +265,7 @@ export const useApp = create<AppState>()(
     sessions: {},
     activeView: {},
     columnPrefs: {},
+    drafts: {},
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

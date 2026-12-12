@@ -9,6 +9,7 @@ import { topicKey } from '@/state/narrow'
 import { useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { Composer } from './Composer'
 import { COLUMN_WIDTH } from './StripColumn'
+import { deleteDraft, getDraft, newTopicDraftKey, updateDraft } from '@/state/drafts'
 
 export const DRAFT_KEY = '\u0000draft'
 
@@ -55,14 +56,21 @@ export function DraftColumn(props: { account: Account; view: ViewKey; streamName
 
 function NewTopic(props: { account: Account; streamId: number; streamName: string }) {
   const { account, streamId } = props
-  const [topic, setTopic] = useState('')
+  const draftKey = newTopicDraftKey(streamId)
+  const [topic, setTopic] = useState(() => getDraft(account.id, draftKey)?.topic ?? '')
   const topicRef = useRef<HTMLInputElement>(null)
+
+  function changeTopic(value: string) {
+    setTopic(value)
+    updateDraft(account.id, draftKey, { topic: value })
+  }
 
   useEffect(() => topicRef.current?.focus(), [])
 
   async function send(content: string) {
     const name = topic.trim()
     await sendTo(account.id, { kind: 'stream', streamId }, content, name)
+    deleteDraft(account.id, draftKey)
     const key = topicKey(name)
     setDraftOpen(account.id, false)
     revealColumn(account.id, key)
@@ -78,7 +86,8 @@ function NewTopic(props: { account: Account; streamId: number; streamName: strin
       <Composer
         accountId={account.id}
         placeholder={`Message #${props.streamName}`}
-        topicInput={{ value: topic, onChange: setTopic, ref: topicRef }}
+        draftKey={draftKey}
+        topicInput={{ value: topic, onChange: changeTopic, ref: topicRef }}
         onFocus={() => focusColumn(account.id, DRAFT_KEY)}
         onSend={send}
       />

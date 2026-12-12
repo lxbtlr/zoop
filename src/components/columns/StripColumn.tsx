@@ -261,6 +261,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}
+          draftKey={convKey || undefined}
           ref={composerRef}
           placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
           onFocus={onFocus}

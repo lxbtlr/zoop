@@ -1,5 +1,5 @@
 import { platform } from '@/platform'
-import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type ViewKey } from './store'
+import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type ViewKey } from './store'
 
 /** The part of AppState that survives a restart. API keys are not here. */
 type Persisted = {
@@ -12,6 +12,7 @@ type Persisted = {
   leftSidebarOpen: boolean
   rightSidebarOpen: boolean
   layout?: 'columns' | 'focus'
+  drafts?: Record<string, Record<string, Draft>>
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -86,6 +87,7 @@ export function startPersisting(): () => void {
       leftSidebarOpen: s.leftSidebarOpen,
       rightSidebarOpen: s.rightSidebarOpen,
       layout: s.layout,
+      drafts: s.drafts,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

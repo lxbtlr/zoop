@@ -12,8 +12,12 @@ import { registerComposer } from '@/lib/composer-registry'
 import { cn } from '@/lib/utils'
 import { clientFor } from '@/state/actions'
 import { useApp } from '@/state/store'
+import { getDraft, updateDraft } from '@/state/drafts'
 
 const MAX_COMPOSER_HEIGHT = 220
+
+/** Milliseconds of no typing before a draft saves. */
+const DRAFT_SAVE_DELAY_MS = 300
 
 /**
  * Message input. Enter sends, Shift+Enter adds a line, Escape leaves.
@@ -24,6 +28,8 @@ export function Composer(props: {
   accountId: string
   /** Registers the composer for actions such as "Quote and reply". */
   columnKey?: string
+  /** Keeps the unsent text under this key (see drafts.ts), across views and restarts. */
+  draftKey?: string
   className?: string
   ref?: React.Ref<HTMLTextAreaElement>
   placeholder: string
@@ -33,8 +39,8 @@ export function Composer(props: {
   onInput?: (text: string) => void
   onSend: (content: string) => Promise<void>
 }) {
-  const { accountId } = props
-  const [content, setContent] = useState('')
+  const { accountId, draftKey } = props
+  const [content, setContent] = useState(() => (draftKey ? (getDraft(accountId, draftKey)?.content ?? '') : ''))
   const [uploads, setUploads] = useState(0)
   const [dragOver, setDragOver] = useState(false)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
@@ -58,6 +64,26 @@ export function Composer(props: {
       setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
     )
   }, [columnKey])
+
+  // The draft saves when typing pauses, and when the composer goes away
+  // (a view switch) with a save still waiting.
+  const unsaved = useRef<string | null>(null)
+  useEffect(() => {
+    if (!draftKey) return
+    unsaved.current = content
+    const timer = setTimeout(() => {
+      updateDraft(accountId, draftKey, { content })
+      unsaved.current = null
+    }, DRAFT_SAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [accountId, draftKey, content])
+  useEffect(() => {
+    if (!draftKey) return
+    const pending = unsaved
+    return () => {
+      if (pending.current !== null) updateDraft(accountId, draftKey, { content: pending.current })
+    }
+  }, [accountId, draftKey])
 
   // Grow with the content, up to a limit.
   useEffect(() => {

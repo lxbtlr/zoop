@@ -1,6 +1,7 @@
 import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
 import { isActive, takeInputFlag } from '@/lib/activity'
+import { notifyForMessage } from '@/lib/notifications'
 import { applyEvent, mergePresence, noteTopicName, pruneTyping, sessionFromSnapshot } from './events'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
@@ -107,6 +108,15 @@ async function connect(account: Account, apiKey: string): Promise<void> {
       })
     },
     onEvents: (events) => {
+      // Notifications read the state after the events applied. A message
+      // event carries the flags (mentioned, read) beside the message.
+      queueMicrotask(() => {
+        for (const e of events) {
+          if (e.type !== 'message') continue
+          const m = { ...(e.message as Message), flags: (e.flags as string[] | undefined) ?? [] }
+          void notifyForMessage(account.id, m)
+        }
+      })
       setApp((s) => {
         const session = s.sessions[account.id]
         if (!session) return

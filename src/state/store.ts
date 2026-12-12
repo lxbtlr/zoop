@@ -1,7 +1,16 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { QueueStatus } from '@/zulip/event-queue'
-import type { ChannelFolder, Message, RealmEmoji, Subscription, User, UserStatus, VisibilityPolicy } from '@/zulip/types'
+import type {
+  ChannelFolder,
+  Message,
+  NotificationSettings,
+  RealmEmoji,
+  Subscription,
+  User,
+  UserStatus,
+  VisibilityPolicy,
+} from '@/zulip/types'
 
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
@@ -101,6 +110,8 @@ export type Session = {
   presenceLastUpdateId: number
   /** User statuses (text and emoji), by user id. */
   userStatus: Record<number, UserStatus>
+  /** The user's notification settings. */
+  settings: NotificationSettings
   /** Users typing, by conversation key, then by user id: when the indicator expires (ms). */
   typing: Record<string, Record<number, number>>
   /** Server timing rules for presence and typing. */
@@ -164,6 +175,18 @@ export const emptySession = (): Session => ({
   presenceLastUpdateId: -1,
   userStatus: {},
   typing: {},
+  // Zulip's defaults, until /register sends the user's own settings.
+  settings: {
+    enable_desktop_notifications: true,
+    enable_sounds: true,
+    pm_content_in_desktop_notifications: true,
+    desktop_icon_count_display: 1,
+    enable_stream_desktop_notifications: false,
+    enable_stream_audible_notifications: false,
+    enable_followed_topic_desktop_notifications: true,
+    enable_followed_topic_audible_notifications: true,
+    wildcard_mentions_notify: true,
+  },
   // Zulip's documented fallbacks for servers that do not send these values.
   timing: {
     presencePingSeconds: 60,

@@ -60,6 +60,10 @@ export type Subscription = Stream & {
   in_home_view?: boolean
   /** Channel folder, from feature level 389. */
   folder_id?: number | null
+  /** Per-channel notification overrides. Null: use the user's global setting. */
+  desktop_notifications?: boolean | null
+  audible_notifications?: boolean | null
+  wildcard_mentions_notify?: boolean | null
 }
 
 export type ReactionType = 'unicode_emoji' | 'realm_emoji' | 'zulip_extra_emoji'
@@ -79,6 +83,21 @@ export type UserTopic = {
   topic_name: string
   last_updated: number
   visibility_policy: VisibilityPolicy
+}
+
+/** The notification part of the user's settings. */
+export type NotificationSettings = {
+  /** Desktop notifications for DMs and mentions. */
+  enable_desktop_notifications: boolean
+  enable_sounds: boolean
+  pm_content_in_desktop_notifications: boolean
+  /** Dock badge: 1 all unread, 2 DMs, mentions and followed topics, 3 DMs and mentions, 4 none. */
+  desktop_icon_count_display: number
+  enable_stream_desktop_notifications: boolean
+  enable_stream_audible_notifications: boolean
+  enable_followed_topic_desktop_notifications: boolean
+  enable_followed_topic_audible_notifications: boolean
+  wildcard_mentions_notify: boolean
 }
 
 /** Presence of one user, in Zulip's modern format: UNIX timestamps. */
@@ -148,6 +167,7 @@ export type RegisterResponse = {
   max_file_upload_size_mib?: number
   user_topics?: UserTopic[]
   starred_messages?: number[]
+  user_settings?: Partial<NotificationSettings>
   /** Keyed by user id, because Zoop registers with `slim_presence`. */
   presences?: Record<string, PresenceTimes>
   /** Feature level 263. */

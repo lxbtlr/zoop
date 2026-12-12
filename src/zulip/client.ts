@@ -143,6 +143,7 @@ export class ZulipClient {
       'starred_messages',
       'presence',
       'user_status',
+      'user_settings',
     ]
     const eventTypes = [
       'message',
@@ -159,6 +160,7 @@ export class ZulipClient {
       'presence',
       'user_status',
       'typing',
+      'user_settings',
     ]
     if (featureLevel >= 389) {
       fetchTypes.push('channel_folders')

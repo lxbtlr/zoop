@@ -6,6 +6,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
+import { startBadge } from '@/lib/notifications'
 import { boot } from '@/state/actions'
 import { useActiveAccount, useApp } from '@/state/store'
 
@@ -17,6 +18,7 @@ export default function App() {
   useEffect(() => {
     boot().catch((err) => console.error('boot failed', err))
   }, [])
+  useEffect(startBadge, [])
   useKeybinds()
 
   return (

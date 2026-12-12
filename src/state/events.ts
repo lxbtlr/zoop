@@ -49,6 +49,7 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   s.unreadMentions = [...(snap.unread_msgs.mentions ?? [])]
   mergePresence(s, snap.presences)
   s.presenceLastUpdateId = snap.presence_last_update_id ?? -1
+  s.settings = { ...s.settings, ...snap.user_settings }
   for (const [id, status] of Object.entries(snap.user_status ?? {})) s.userStatus[Number(id)] = status
   s.timing = {
     presencePingSeconds: snap.server_presence_ping_interval_seconds ?? s.timing.presencePingSeconds,
@@ -415,6 +416,13 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       const byUser = (s.typing[conv] ??= {})
       if (e.op === 'start') byUser[sender] = Date.now() + s.timing.typingExpiryMs
       else delete byUser[sender]
+      break
+    }
+
+    case 'user_settings': {
+      if (e.op === 'update' && typeof e.property === 'string' && e.property in s.settings) {
+        ;(s.settings as Record<string, unknown>)[e.property] = e.value
+      }
       break
     }
 

@@ -30,14 +30,14 @@ export function SelectMenu<T extends string | number>(props: {
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={props.disabled}
-        className="flex h-7 max-w-64 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2.5 text-[12px] disabled:cursor-default disabled:bg-transparent disabled:text-muted-foreground"
+        className="flex h-7 max-w-64 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2.5 text-[0.75rem] disabled:cursor-default disabled:bg-transparent disabled:text-muted-foreground"
       >
         <span className="truncate">{current?.label ?? String(props.value)}</span>
         {!props.disabled && <ChevronDown className="size-3.5 text-muted-foreground" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-48">
         {props.options.map((o) => (
-          <DropdownMenuItem key={String(o.value)} onSelect={() => o.value !== props.value && props.onChange(o.value)} className="text-[13px]">
+          <DropdownMenuItem key={String(o.value)} onSelect={() => o.value !== props.value && props.onChange(o.value)} className="text-[0.8125rem]">
             <Check className={cn('size-3.5', o.value !== props.value && 'invisible')} />
             {o.label}
           </DropdownMenuItem>
@@ -78,7 +78,7 @@ export function Picker(props: { label: string; items: () => PickerItem[]; onPick
         if (!next) setQuery('')
       }}
     >
-      <PopoverTrigger className="flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
+      <PopoverTrigger className="flex h-6 items-center gap-1 rounded-md px-1.5 text-[0.75rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
         <Plus className="size-3.5" />
         {props.label}
       </PopoverTrigger>
@@ -96,7 +96,7 @@ export function Picker(props: { label: string; items: () => PickerItem[]; onPick
                   setQuery('')
                   props.onPick(item.key)
                 }}
-                className="text-[13px]"
+                className="text-[0.8125rem]"
               >
                 {item.avatar ? (
                   <UserAvatar src={item.avatar.src} name={item.avatar.name} className="size-5 rounded" />
@@ -104,11 +104,11 @@ export function Picker(props: { label: string; items: () => PickerItem[]; onPick
                   item.group && <Users className="size-4 text-muted-foreground" />
                 )}
                 <span className="truncate">{item.label}</span>
-                {item.detail && <span className="ml-auto truncate text-[11px] text-muted-foreground">{item.detail}</span>}
+                {item.detail && <span className="ml-auto truncate text-[0.6875rem] text-muted-foreground">{item.detail}</span>}
               </CommandItem>
             ))}
             {matches.length > shown.length && (
-              <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
+              <div className="px-2 py-1.5 text-[0.6875rem] text-muted-foreground">
                 {matches.length - shown.length} more. Type to narrow the list.
               </div>
             )}
@@ -180,7 +180,7 @@ export function GroupSettingInput(props: { accountId: string; streamId: number; 
   }
 
   const pill = (key: string, label: string, onRemove: () => void) => (
-    <span key={key} className="flex h-6 items-center gap-1 rounded-md bg-muted px-2 text-[12px]">
+    <span key={key} className="flex h-6 items-center gap-1 rounded-md bg-muted px-2 text-[0.75rem]">
       {label}
       {editable && !locked && !systemOnly && (
         <button aria-label={`Remove ${label}`} onClick={onRemove} className="-mr-1 rounded p-0.5 text-muted-foreground hover:text-foreground">
@@ -192,7 +192,7 @@ export function GroupSettingInput(props: { accountId: string; streamId: number; 
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
-      {empty && <span className="text-[12px] text-muted-foreground">Nobody</span>}
+      {empty && <span className="text-[0.75rem] text-muted-foreground">Nobody</span>}
       {groups.map((id) =>
         pill(`g${id}`, session.groups[id] ? groupLabel(session.groups[id]) : `Group ${id}`, () =>
           save(settingValue(session, users, groups.filter((g) => g !== id))),

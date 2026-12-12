@@ -36,7 +36,7 @@ export function UserPanel({ accountId, userId }: { accountId: string; userId: nu
           </div>
           {status?.status_text && <div className="text-muted-foreground">{status.status_text}</div>}
           {!user.is_bot && (
-            <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+            <div className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground">
               <PresenceDot accountId={accountId} userId={userId} />
               {PRESENCE_TEXT[presenceOf(session, userId)]}
             </div>
@@ -44,7 +44,7 @@ export function UserPanel({ accountId, userId }: { accountId: string; userId: nu
         </div>
       </div>
 
-      <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-[13px]">
+      <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-[0.8125rem]">
         <dt className="text-muted-foreground">Email</dt>
         <dd className="truncate select-text">{user.email}</dd>
         {localTime && (

@@ -24,8 +24,8 @@ export function AppShell({ account }: { account: Account }) {
         <TitleBar>
           {/* The sidebar shows the organization. Without it, the title bar does. */}
           {!leftOpen && (
-            <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
-              <RealmIcon src={account.realmIcon} name={account.realmName} className="size-4 text-[8px]" />
+            <div className="flex min-w-0 items-center gap-1.5 text-[0.8125rem]">
+              <RealmIcon src={account.realmIcon} name={account.realmName} className="size-4 text-[0.5rem]" />
               <span className="truncate font-medium">
                 {account.realmName}
               </span>

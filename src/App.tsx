@@ -41,8 +41,8 @@ export default function App() {
           {bootError && (
             <div className="max-w-md space-y-2 text-center">
               <p className="font-medium">Zoop did not start.</p>
-              <p className="text-[12px] break-words text-muted-foreground">{bootError}</p>
-              <button onClick={() => window.location.reload()} className="text-[12px] text-muted-foreground underline hover:text-foreground">
+              <p className="text-[0.75rem] break-words text-muted-foreground">{bootError}</p>
+              <button onClick={() => window.location.reload()} className="text-[0.75rem] text-muted-foreground underline hover:text-foreground">
                 Reload
               </button>
             </div>

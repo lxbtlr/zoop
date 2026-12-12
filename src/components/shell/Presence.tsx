@@ -40,7 +40,7 @@ export function StatusEmoji(props: { accountId: string; userId: number; classNam
   return (
     <span
       title={status.status_text || undefined}
-      className={cn('inline-flex size-[15px] shrink-0 items-center justify-center text-[13px] leading-none', props.className)}
+      className={cn('inline-flex size-[15px] shrink-0 items-center justify-center text-[0.8125rem] leading-none', props.className)}
     >
       {custom ? (
         <img src={new URL(custom.source_url, realmUrl).toString()} alt="" className="size-full object-contain" />

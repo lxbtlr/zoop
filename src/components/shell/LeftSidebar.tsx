@@ -110,7 +110,7 @@ function OrgSwitcher({ account }: { account: Account }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-medium outline-none hover:bg-foreground/5 data-[state=open]:bg-foreground/10">
+      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-[0.8125rem] font-medium outline-none hover:bg-foreground/5 data-[state=open]:bg-foreground/10">
         <RealmIcon src={account.realmIcon} name={account.realmName} />
         <span className="truncate">{account.realmName}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -241,7 +241,7 @@ function BrowseChannels({ accountId, count }: { accountId: string; count: number
   return (
     <button
       onClick={() => openPanel({ kind: 'channels', accountId, filter: count > 0 ? 'not-subscribed' : 'all' })}
-      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.75rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <LayoutList className="size-4" />
       {count > 0 ? `Browse ${count} more ${count === 1 ? 'channel' : 'channels'}` : 'Browse channels'}
@@ -268,7 +268,7 @@ function FixedViews(props: { accountId: string; session: Session; activeView: Vi
             key={view}
             onClick={() => selectView(props.accountId, view)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               active && 'bg-foreground/10 font-medium text-foreground',
             )}
           >
@@ -311,7 +311,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             onClick={() => open(c.userIds)}
             {...(c.userIds.length === 1 ? { 'data-ctx': 'user', 'data-user-id': c.userIds[0] } : {})}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
               unread > 0 && 'font-medium text-foreground',
             )}
@@ -323,7 +323,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
                 <UserAvatar
                   src={other?.avatar_url ? new URL(other.avatar_url, account.realmUrl).toString() : null}
                   name={other?.full_name ?? '?'}
-                  className="size-4 rounded-[4px] text-[7px]"
+                  className="size-4 rounded-[4px] text-[0.4375rem]"
                 />
                 {other && (
                   <PresenceDot
@@ -343,7 +343,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
       {all.length > DM_LIST_SIZE && (
         <button
           onClick={() => setShowAll(!showAll)}
-          className="flex h-6 w-full items-center rounded-md px-2 text-left text-[12px] text-muted-foreground/70 hover:text-foreground"
+          className="flex h-6 w-full items-center rounded-md px-2 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
         >
           {showAll ? 'Show fewer' : `Show all ${all.length}`}
         </button>
@@ -363,7 +363,7 @@ function MutedChannels(props: {
     <>
       <button
         onClick={() => setOpen(!open)}
-        className="flex h-6 w-full items-center gap-1.5 rounded-md px-2 text-left text-[11px] font-medium text-muted-foreground/70 hover:text-muted-foreground"
+        className="flex h-6 w-full items-center gap-1.5 rounded-md px-2 text-left text-[0.6875rem] font-medium text-muted-foreground/70 hover:text-muted-foreground"
       >
         <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
         {props.subs.length} muted
@@ -395,11 +395,11 @@ function Section(props: {
       <button
         onClick={props.onToggle}
         aria-expanded={!props.collapsed}
-        className="flex h-6 w-full items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+        className="flex h-6 w-full items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
       >
         <ChevronDown className={cn('size-3 shrink-0 transition-transform', props.collapsed && '-rotate-90')} />
         <span className="min-w-0 flex-1 truncate">{props.title}</span>
-        {props.collapsed && props.unread > 0 && <span className="text-[11px] tabular-nums normal-case">{props.unread}</span>}
+        {props.collapsed && props.unread > 0 && <span className="text-[0.6875rem] tabular-nums normal-case">{props.unread}</span>}
       </button>
       {!props.collapsed && <div className="mt-0.5 space-y-px">{props.children}</div>}
     </div>
@@ -452,7 +452,7 @@ function ChannelRow(props: {
         data-ctx="channel"
         data-stream-id={sub.stream_id}
         className={cn(
-          'group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground',
+          'group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground',
           !active && 'hover:bg-foreground/5',
           active && 'font-medium text-foreground',
           showUnread && 'font-medium text-foreground',
@@ -528,7 +528,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   if (entries.length === 0) {
     const loading = !session?.topics[streamId] || session.topics[streamId].loading
     return (
-      <div className="h-6 pl-8 text-[12px] leading-6 text-muted-foreground/70">{loading ? 'Loading…' : 'No topics yet'}</div>
+      <div className="h-6 pl-8 text-[0.75rem] leading-6 text-muted-foreground/70">{loading ? 'Loading…' : 'No topics yet'}</div>
     )
   }
 
@@ -541,7 +541,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           data-ctx="column"
           data-column-key={e.key}
           className={cn(
-            'flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[12.5px] text-muted-foreground transition-colors hover:text-foreground',
+            'flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
             e.key === focusedKey && 'text-foreground',
             e.unread > 0 && 'font-medium text-foreground',
           )}
@@ -549,7 +549,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           {e.key === focusedKey && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
           {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
           <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
             {e.unread > 0 && <span className="text-muted-foreground">{e.unread}</span>}
             {session.messages[e.maxId] && (
               <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
@@ -566,10 +566,10 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
             setShowAll(!showAll)
             setLimit(TOPIC_BATCH)
           }}
-          className="flex h-6 w-full items-center rounded-md pr-2 pl-8 text-left text-[12px] text-muted-foreground/70 hover:text-foreground"
+          className="flex h-6 w-full items-center rounded-md pr-2 pl-8 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
         >
           {showAll ? 'Show fewer' : `Show all ${all.length}`}
-          {!showAll && hiddenUnread > 0 && <span className="ml-auto text-[11px] tabular-nums">{hiddenUnread}</span>}
+          {!showAll && hiddenUnread > 0 && <span className="ml-auto text-[0.6875rem] tabular-nums">{hiddenUnread}</span>}
         </button>
       )}
     </div>
@@ -598,11 +598,11 @@ function SidebarFooter({ account, session }: { account: Account; session: Sessio
         className="size-6 rounded-full"
       />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-[12px]">
+        <div className="flex items-center gap-1.5 text-[0.75rem]">
           <span className="truncate">{me?.full_name ?? account.email}</span>
           <StatusEmoji accountId={account.id} userId={account.userId} />
         </div>
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground" title={session?.error}>
+        <div className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground" title={session?.error}>
           <span
             className={cn(
               'size-1.5 rounded-full',

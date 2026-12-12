@@ -86,7 +86,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
         onChange={(e) => setFilter(e.target.value)}
         placeholder="Filter people"
         spellCheck={false}
-        className="h-7 rounded-md border bg-input/30 px-2 text-[12px] outline-none placeholder:text-muted-foreground focus:border-white/20"
+        className="h-7 rounded-md border bg-input/30 px-2 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-white/20"
       />
       <VirtualList
         items={rows}
@@ -97,7 +97,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
           row.kind === 'heading' ? (
             <button
               onClick={() => toggle(row.group.id)}
-              className="flex size-full items-end gap-1 rounded-md pr-2 pb-1 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+              className="flex size-full items-end gap-1 rounded-md pr-2 pb-1 pl-0.5 text-left text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
             >
               <ChevronDown className={cn('size-3 transition-transform', row.collapsed && '-rotate-90')} />
               <span className="flex-1 truncate">{row.group.title}</span>
@@ -129,10 +129,10 @@ function PersonRow(props: { account: Account; session: Session; userId: number }
         requestAnimationFrame(() => focusColumnComposer(key))
       }}
       title={self ? undefined : `Message ${user.full_name}`}
-      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <span className="relative shrink-0">
-        <UserAvatar src={avatar} name={user.full_name} className="size-5 rounded-[5px] text-[8px]" />
+        <UserAvatar src={avatar} name={user.full_name} className="size-5 rounded-[5px] text-[0.5rem]" />
         <PresenceDot
           accountId={account.id}
           userId={userId}

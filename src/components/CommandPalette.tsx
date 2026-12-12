@@ -141,7 +141,7 @@ export function CommandPalette({ account }: { account: Account }) {
               {matches.dms.map((d) => (
                 <CommandItem key={d.key} value={`dm ${d.title} ${d.key}`} onSelect={() => messageUsers(d.userIds)}>
                   {d.userIds.length === 1 ? (
-                    <UserAvatar src={avatarOf(d.userIds[0])} name={d.title} className="size-4 rounded text-[7px]" />
+                    <UserAvatar src={avatarOf(d.userIds[0])} name={d.title} className="size-4 rounded text-[0.4375rem]" />
                   ) : (
                     <Users />
                   )}
@@ -157,7 +157,7 @@ export function CommandPalette({ account }: { account: Account }) {
                 const u = session!.users[id]
                 return (
                   <CommandItem key={id} value={`person ${u.full_name} ${u.email} ${id}`} onSelect={() => messageUsers([id])}>
-                    <UserAvatar src={avatarOf(id)} name={u.full_name} className="size-4 rounded text-[7px]" />
+                    <UserAvatar src={avatarOf(id)} name={u.full_name} className="size-4 rounded text-[0.4375rem]" />
                     <span className="truncate">{u.full_name}</span>
                     <span className="ml-auto truncate text-xs text-muted-foreground">Message</span>
                   </CommandItem>

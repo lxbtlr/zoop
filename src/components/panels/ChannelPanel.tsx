@@ -57,7 +57,7 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
   return (
     <>
       <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2">
-        <div className="mb-2 flex h-7 items-center gap-1.5 px-2 text-[13px] font-medium">
+        <div className="mb-2 flex h-7 items-center gap-1.5 px-2 text-[0.8125rem] font-medium">
           <Icon className="size-4 shrink-0" style={{ color: subscription?.color }} strokeWidth={2.25} />
           <span className="truncate">{sub.name}</span>
         </div>
@@ -66,7 +66,7 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
             key={s.id}
             onClick={() => openPanel({ kind: 'channel', accountId, streamId, section: s.id }, true)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
               section === s.id && 'bg-foreground/10 font-medium text-foreground',
             )}
           >
@@ -147,7 +147,7 @@ function General({ accountId, streamId, session, sub }: SectionProps) {
         ) : (
           <p className="text-muted-foreground">No description.</p>
         )}
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-[0.75rem] text-muted-foreground">
           {sub.date_created ? `Created ${creator ? `by ${creator} ` : ''}on ${formatDay(sub.date_created)}. ` : ''}
           {sub.stream_weekly_traffic != null && `${sub.stream_weekly_traffic} messages a week.`}
         </p>
@@ -254,11 +254,11 @@ function TextSetting(props: { label: string; initial: string; multiline?: boolea
 
   return (
     <div className="space-y-2 px-3 py-2.5">
-      <div className="text-[13px]">{props.label}</div>
+      <div className="text-[0.8125rem]">{props.label}</div>
       {props.multiline ? (
-        <Textarea value={value} maxLength={props.maxLength} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} className="min-h-16 text-[13px]" />
+        <Textarea value={value} maxLength={props.maxLength} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} className="min-h-16 text-[0.8125rem]" />
       ) : (
-        <Input value={value} maxLength={props.maxLength} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} className="h-8 text-[13px]" />
+        <Input value={value} maxLength={props.maxLength} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} className="h-8 text-[0.8125rem]" />
       )}
       {dirty && (
         <div className="flex justify-end gap-2">
@@ -321,7 +321,7 @@ function Personal({ accountId, streamId, session, sub }: Props & { session: Sess
         {toggle('pin_to_top', 'Pin to the top of the sidebar')}
         {toggle('is_muted', 'Mute')}
         <div className="space-y-2 px-3 py-2.5">
-          <div className="text-[13px]">Color</div>
+          <div className="text-[0.8125rem]">Color</div>
           <div className="flex flex-wrap gap-1.5">
             {COLORS.map((c) => (
               <button
@@ -412,7 +412,7 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
   return (
     <section className="space-y-2">
       <div className="flex items-center">
-        <h3 className="text-[13px] font-medium">Subscribers{loaded ? ` (${subscribers.length})` : ''}</h3>
+        <h3 className="text-[0.8125rem] font-medium">Subscribers{loaded ? ` (${subscribers.length})` : ''}</h3>
         <div className="ml-auto">{canAdd && loaded && <Picker label="Add subscribers" items={candidates} onPick={add} placeholder="Search users…" />}</div>
       </div>
       <div className="rounded-lg border">
@@ -431,14 +431,14 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
                   data-ctx="user"
                   data-user-id={id}
                   onClick={() => openPanel({ kind: 'user', accountId, userId: id })}
-                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-[13px]"
+                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-[0.8125rem]"
                 >
                   <span className="relative">
                     <UserAvatar src={avatar(u.avatar_url)} name={u.full_name} className="size-6 rounded-md" />
                     <PresenceDot accountId={accountId} userId={id} className="absolute -right-0.5 -bottom-0.5 size-[7px] ring-2 ring-popover" />
                   </span>
                   <span className="truncate">{u.full_name}</span>
-                  <span className="ml-auto truncate text-[12px] text-muted-foreground">{u.email}</span>
+                  <span className="ml-auto truncate text-[0.75rem] text-muted-foreground">{u.email}</span>
                 </button>
                 {canRemove && id !== session.userId && (
                   <button
@@ -551,7 +551,7 @@ function Permissions({ accountId, streamId, session, sub }: SectionProps) {
   return (
     <>
       {!canEditMetadata(session, sub) && (
-        <p className="text-[12px] text-muted-foreground">Only organization administrators and channel administrators can change these settings.</p>
+        <p className="text-[0.75rem] text-muted-foreground">Only organization administrators and channel administrators can change these settings.</p>
       )}
 
       <PanelSection title="Subscription management">
@@ -633,8 +633,8 @@ function Retention({ accountId, streamId, session, sub }: SectionProps) {
     <div className="space-y-2 px-3 py-2">
       <div className="flex min-h-7 items-center gap-4">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px]">Message retention period</div>
-          {!editable && <div className="text-[12px] text-muted-foreground">Only organization owners can change this setting.</div>}
+          <div className="text-[0.8125rem]">Message retention period</div>
+          {!editable && <div className="text-[0.75rem] text-muted-foreground">Only organization owners can change this setting.</div>}
         </div>
         <SelectMenu
           value={showCustom ? 'custom' : mode}
@@ -659,9 +659,9 @@ function Retention({ accountId, streamId, session, sub }: SectionProps) {
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
             placeholder="Days"
-            className="h-7 w-24 text-[13px]"
+            className="h-7 w-24 text-[0.8125rem]"
           />
-          <span className="text-[12px] text-muted-foreground">days</span>
+          <span className="text-[0.75rem] text-muted-foreground">days</span>
           <Button size="sm" disabled={!customValid} onClick={() => save(days)}>
             Save
           </Button>

@@ -70,7 +70,7 @@ function PromptDialog({ request }: { request: Extract<DialogRequest, { type: 'pr
   }, [request])
 
   const submit = () => !loading && settleDialog(value)
-  const fieldClass = 'w-full rounded-lg border bg-input/30 px-3 py-2 text-[13px] outline-none focus:border-white/20 select-text'
+  const fieldClass = 'w-full rounded-lg border bg-input/30 px-3 py-2 text-[0.8125rem] outline-none focus:border-white/20 select-text'
 
   return (
     <DialogContent className={request.multiline ? 'sm:max-w-xl' : 'sm:max-w-md'}>
@@ -95,7 +95,7 @@ function PromptDialog({ request }: { request: Extract<DialogRequest, { type: 'pr
               submit()
             }
           }}
-          className={cn(fieldClass, 'resize-y font-mono text-[12px] leading-5')}
+          className={cn(fieldClass, 'resize-y font-mono text-[0.75rem] leading-5')}
         />
       ) : (
         <Input
@@ -179,7 +179,7 @@ function EmojiDialog({ accountId }: { accountId: string }) {
             title={`:${e.name}:`}
             onClick={() => pick(e)}
             onMouseEnter={() => setIndex(i)}
-            className={cn('flex aspect-square items-center justify-center rounded-md text-[22px]', i === index && 'bg-accent')}
+            className={cn('flex aspect-square items-center justify-center rounded-md text-[1.375rem]', i === index && 'bg-accent')}
           >
             {e.imageUrl ? <img src={e.imageUrl} alt="" className="size-6 object-contain" /> : e.glyph}
           </button>
@@ -213,7 +213,7 @@ function MoveDialog({ request }: { request: Extract<DialogRequest, { type: 'move
                 key={c.stream_id}
                 onClick={() => setStreamId(c.stream_id)}
                 className={cn(
-                  'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-foreground/5',
+                  'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] hover:bg-foreground/5',
                   c.stream_id === streamId && 'bg-foreground/10 font-medium',
                 )}
               >

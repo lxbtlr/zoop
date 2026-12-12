@@ -112,7 +112,7 @@ function QuickReactions({ target }: { target: Extract<Target, { kind: 'message' 
           title={`:${e.name}:`}
           onSelect={() => void toggleReaction(target.accountId, target.message, e)}
           className={cn(
-            'size-8 justify-center p-0 text-[17px]',
+            'size-8 justify-center p-0 text-[1.0625rem]',
             hasReacted(target.message, target.accountId, e) && 'bg-sky-500/15',
           )}
         >

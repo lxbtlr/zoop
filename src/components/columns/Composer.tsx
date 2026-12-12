@@ -211,7 +211,7 @@ export function Composer(props: {
             }}
             placeholder="Topic"
             spellCheck={false}
-            className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[12px] font-medium outline-none placeholder:text-muted-foreground/70"
+            className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
           />
         )}
         <div className="flex items-end">
@@ -238,7 +238,7 @@ export function Composer(props: {
               void upload(files)
             }}
             placeholder={props.placeholder}
-            className="block max-h-[220px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[13px] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
+            className="block max-h-[220px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[0.8125rem] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
           />
           <button
             type="button"
@@ -260,7 +260,7 @@ export function Composer(props: {
             }}
           />
         </div>
-        {uploads > 0 && <div className="px-3 pb-1.5 text-[11px] text-muted-foreground">Uploading…</div>}
+        {uploads > 0 && <div className="px-3 pb-1.5 text-[0.6875rem] text-muted-foreground">Uploading…</div>}
       </div>
       </div>
     </div>
@@ -331,11 +331,11 @@ function SuggestionList(props: {
           onClick={() => props.onPick(s)}
           onMouseEnter={() => props.onHover(i)}
           className={cn(
-            'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px]',
+            'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[0.8125rem]',
             i === props.index && 'bg-accent',
           )}
         >
-          <span className="flex size-5 shrink-0 items-center justify-center text-[14px]" style={{ color: s.color }}>
+          <span className="flex size-5 shrink-0 items-center justify-center text-[0.875rem]" style={{ color: s.color }}>
             {s.image ? <img src={s.image} alt="" className="size-5 rounded object-cover" /> : s.glyph}
           </span>
           <span className="truncate">{s.label}</span>

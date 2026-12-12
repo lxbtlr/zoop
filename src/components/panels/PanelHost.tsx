@@ -28,7 +28,7 @@ export function PanelHost() {
                 <ChevronLeft className="size-4" />
               </button>
             )}
-            <DialogTitle className="truncate pl-1 text-[13px] font-medium">{panelTitle(panel)}</DialogTitle>
+            <DialogTitle className="truncate pl-1 text-[0.8125rem] font-medium">{panelTitle(panel)}</DialogTitle>
           </header>
           <div className="flex min-h-0 flex-1">
             <PanelBody panel={panel} />
@@ -70,8 +70,8 @@ export function PanelSection(props: { title: string; description?: string; child
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="text-[13px] font-medium">{props.title}</h3>
-        {props.description && <p className="text-[12px] text-muted-foreground">{props.description}</p>}
+        <h3 className="text-[0.8125rem] font-medium">{props.title}</h3>
+        {props.description && <p className="text-[0.75rem] text-muted-foreground">{props.description}</p>}
       </div>
       <div className="divide-y rounded-lg border">{props.children}</div>
     </section>
@@ -82,8 +82,8 @@ export function PanelRow(props: { label: string; description?: string; children?
   return (
     <div className="flex min-h-11 items-center gap-4 px-3 py-2">
       <div className="min-w-0 flex-1">
-        <div className="text-[13px]">{props.label}</div>
-        {props.description && <div className="text-[12px] text-muted-foreground">{props.description}</div>}
+        <div className="text-[0.8125rem]">{props.label}</div>
+        {props.description && <div className="text-[0.75rem] text-muted-foreground">{props.description}</div>}
       </div>
       {props.children}
     </div>

@@ -54,7 +54,7 @@ export function ChannelBrowser({ accountId, filter }: { accountId: string; filte
               key={f.id}
               onClick={() => openPanel({ kind: 'channels', accountId, filter: f.id }, true)}
               className={cn(
-                'h-6 rounded-[5px] px-2.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground',
+                'h-6 rounded-[5px] px-2.5 text-[0.75rem] text-muted-foreground transition-colors hover:text-foreground',
                 filter === f.id && 'bg-background text-foreground shadow-sm',
               )}
             >
@@ -70,7 +70,7 @@ export function ChannelBrowser({ accountId, filter }: { accountId: string; filte
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter channels"
             spellCheck={false}
-            className="h-7 w-48 rounded-md border bg-input/30 pr-2 pl-7 text-[12px] outline-none placeholder:text-muted-foreground focus:border-white/20"
+            className="h-7 w-48 rounded-md border bg-input/30 pr-2 pl-7 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-white/20"
           />
         </div>
         <SelectMenu<Sort>
@@ -136,10 +136,10 @@ function ChannelRow({ accountId, session, channel }: { accountId: string; sessio
     >
       <Icon className="size-4 shrink-0" style={{ color: subscription?.color }} strokeWidth={2.25} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">{channel.name}</div>
-        <div className="truncate text-[12px] text-muted-foreground">{channel.description || 'No description.'}</div>
+        <div className="truncate text-[0.8125rem] font-medium">{channel.name}</div>
+        <div className="truncate text-[0.75rem] text-muted-foreground">{channel.description || 'No description.'}</div>
       </div>
-      <div className="flex shrink-0 items-center gap-3 text-[12px] text-muted-foreground tabular-nums">
+      <div className="flex shrink-0 items-center gap-3 text-[0.75rem] text-muted-foreground tabular-nums">
         {channel.stream_weekly_traffic != null && <span title="Messages a week">{channel.stream_weekly_traffic}/wk</span>}
         {channel.subscriber_count !== undefined && (
           <span className="flex items-center gap-1" title="Subscribers">

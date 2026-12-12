@@ -84,13 +84,13 @@ function CollapsedTab(props: Props & { dragProps: DragProps }) {
     >
       {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
       {entry.unread > 0 && (
-        <span className="rounded-full bg-sky-500/15 px-1 text-[10px] font-medium text-sky-300 tabular-nums">
+        <span className="rounded-full bg-sky-500/15 px-1 text-[0.625rem] font-medium text-sky-300 tabular-nums">
           {entry.unread}
         </span>
       )}
       <span
         className={cn(
-          'min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-medium',
+          'min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.75rem] font-medium',
           entry.unread > 0 && 'text-foreground',
           entry.title === '' && 'italic',
         )}
@@ -200,16 +200,16 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         {policy === 1 && <BellOff className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" />}
         <span className="flex min-w-0 flex-col leading-tight">
           {props.showChannel && channelName && (
-            <span className="truncate text-[11px] text-muted-foreground">
+            <span className="truncate text-[0.6875rem] text-muted-foreground">
               <span style={{ color: props.color }}>#</span> {channelName}
             </span>
           )}
-          <span className={cn('truncate text-[13px] font-medium', entry.title === '' && 'italic')} title={title}>
+          <span className={cn('truncate text-[0.8125rem] font-medium', entry.title === '' && 'italic')} title={title}>
             {title}
           </span>
         </span>
         {entry.unread > 0 && (
-          <span className="rounded-full bg-sky-500/15 px-1.5 text-[11px] font-medium text-sky-300 tabular-nums">
+          <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-sky-300 tabular-nums">
             {entry.unread}
           </span>
         )}
@@ -285,7 +285,7 @@ function TypingLine({ accountId, convKey, className }: { accountId: string; conv
         ? `${names[0]} and ${names[1]} are typing`
         : 'Several people are typing'
   return (
-    <div className={cn('flex h-5 shrink-0 items-center gap-1.5 px-4 text-[12px] text-muted-foreground', className)}>
+    <div className={cn('flex h-5 shrink-0 items-center gap-1.5 px-4 text-[0.75rem] text-muted-foreground', className)}>
       <span className="flex gap-0.5" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />

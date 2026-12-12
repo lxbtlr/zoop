@@ -32,7 +32,7 @@ export function SettingsPanel({ section }: { section: SettingsSection }) {
             key={s.id}
             onClick={() => openPanel({ kind: 'settings', section: s.id }, true)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
               section === s.id && 'bg-foreground/10 font-medium text-foreground',
             )}
           >
@@ -91,7 +91,7 @@ function NotificationSettingsView() {
 
   return (
     <>
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-[0.75rem] text-muted-foreground">
         These are your Zulip settings for {account.realmName}; the web app and mobile apps use them too.
       </p>
       <PanelSection title="Permission">

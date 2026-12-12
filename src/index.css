@@ -140,7 +140,7 @@
     @apply font-sans antialiased;
   }
   body {
-    @apply bg-shell text-[13px] text-foreground cursor-default select-none;
+    @apply bg-shell text-[0.8125rem] text-foreground cursor-default select-none;
   }
   /* Controls show the pointer cursor; the rest of the app keeps the arrow. */
   :is(button, a[href], summary, select, label[for], [role="button"], [role="tab"], [role="menuitem"],
@@ -160,14 +160,14 @@
 
 /* Rendered Zulip message HTML. */
 .zulip-content {
-  @apply select-text cursor-auto leading-relaxed break-words text-[13px];
+  @apply select-text cursor-auto leading-relaxed break-words text-[0.8125rem];
   & p { @apply my-0; }
   & p + p, & p + ul, & p + ol, & ul + p, & ol + p, & pre + p, & p + pre, & blockquote + p, & p + blockquote { @apply mt-2; }
   & a { @apply text-sky-400 hover:underline cursor-pointer; }
   & ul { @apply list-disc pl-5; }
   & ol { @apply list-decimal pl-5; }
-  & code { @apply rounded bg-white/7 px-1 py-px font-mono text-[12px]; }
-  & pre { @apply my-1 overflow-x-auto rounded-md border bg-black/25 p-2 font-mono text-[12px] leading-snug; }
+  & code { @apply rounded bg-white/7 px-1 py-px font-mono text-[0.75rem]; }
+  & pre { @apply my-1 overflow-x-auto rounded-md border bg-black/25 p-2 font-mono text-[0.75rem] leading-snug; }
   & pre code { @apply bg-transparent p-0; }
   & blockquote { @apply border-l-2 border-white/15 pl-3 text-muted-foreground; }
   & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-sky-300; }
@@ -185,7 +185,7 @@
   /* A click opens the image viewer. */
   & .message_inline_image img { cursor: zoom-in; }
   & .message_embed, & .message_inline_ref { @apply hidden; }
-  & table { @apply my-1 border-collapse text-[12px]; }
+  & table { @apply my-1 border-collapse text-[0.75rem]; }
   & th, & td { @apply border px-2 py-1; }
   & hr { @apply my-2 border-border; }
   & .katex-display { @apply overflow-x-auto; }

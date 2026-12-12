@@ -126,8 +126,8 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
   return (
     <div role="dialog" aria-modal aria-label={image.name} className="fixed inset-0 z-[100] flex flex-col bg-black/90 text-white">
       <header className="flex h-12 shrink-0 items-center gap-1 px-3">
-        <span className="min-w-0 truncate text-[13px] font-medium">{image.name}</span>
-        {count > 1 && <span className="shrink-0 pl-2 text-[12px] text-white/60 tabular-nums">{index + 1} / {count}</span>}
+        <span className="min-w-0 truncate text-[0.8125rem] font-medium">{image.name}</span>
+        {count > 1 && <span className="shrink-0 pl-2 text-[0.75rem] text-white/60 tabular-nums">{index + 1} / {count}</span>}
         <div className="ml-auto flex items-center gap-1">
           <ViewerButton label="Zoom out (−)" onClick={() => setView((v) => zoomed(v, 1 / STEP))} disabled={view.scale <= MIN_SCALE}>
             <Minus />
@@ -135,7 +135,7 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
           <button
             onClick={() => setView(FIT)}
             title="Fit to window (0)"
-            className="w-14 rounded-md py-1 text-center text-[12px] text-white/70 tabular-nums hover:bg-white/10 hover:text-white"
+            className="w-14 rounded-md py-1 text-center text-[0.75rem] text-white/70 tabular-nums hover:bg-white/10 hover:text-white"
           >
             {view.scale === 1 ? 'Fit' : `${Math.round(view.scale * 100)}%`}
           </button>

@@ -8,7 +8,7 @@ export function RealmIcon({ src, name, className }: { src: string | null; name: 
   return (
     <span
       className={cn(
-        'flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-indigo-500/80 text-[9px] font-semibold text-white',
+        'flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-indigo-500/80 text-[0.5625rem] font-semibold text-white',
         className,
       )}
     >
@@ -27,7 +27,7 @@ export function UserAvatar({ src, name, className }: { src: string | null | unde
   return (
     <span
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-[11px] font-medium text-muted-foreground',
+        'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-[0.6875rem] font-medium text-muted-foreground',
         className,
       )}
     >

@@ -246,7 +246,7 @@ function ConversationHeader(props: { accountId: string; message: Message; onOpen
     <button
       onClick={props.onOpen}
       title="Open this conversation as a column"
-      className="mx-3 mt-3 mb-0.5 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[12px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+      className="mx-3 mt-3 mb-0.5 flex w-[calc(100%-1.5rem)] min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[0.75rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
     >
       {label ?? (
         <>
@@ -266,7 +266,7 @@ function DayDivider({ timestamp }: { timestamp: number }) {
   return (
     <div className="flex items-center gap-3 px-4 pt-4 pb-1">
       <div className="h-px flex-1 bg-border" />
-      <span className="text-[11px] font-medium text-muted-foreground">{formatDay(timestamp)}</span>
+      <span className="text-[0.6875rem] font-medium text-muted-foreground">{formatDay(timestamp)}</span>
       <div className="h-px flex-1 bg-border" />
     </div>
   )
@@ -321,7 +321,7 @@ const MessageRow = memo(function MessageRow(props: {
     >
       <div className="w-8 shrink-0">
         {grouped ? (
-          <span className="invisible block pt-[3px] text-right text-[10px] leading-5 text-muted-foreground tabular-nums group-hover/msg:visible">
+          <span className="invisible block pt-[3px] text-right text-[0.625rem] leading-5 text-muted-foreground tabular-nums group-hover/msg:visible">
             {formatTime(m.timestamp).replace(/\s?[AP]M$/i, '')}
           </span>
         ) : (
@@ -342,17 +342,17 @@ const MessageRow = memo(function MessageRow(props: {
               data-ctx="user"
               data-user-id={m.sender_id}
               onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
-              className="truncate text-[13px] font-medium hover:underline"
+              className="truncate text-[0.8125rem] font-medium hover:underline"
             >
               {name}
             </button>
             <StatusEmoji accountId={accountId} userId={m.sender_id} className="self-center" />
-            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatTime(m.timestamp)}</span>
+            <span className="shrink-0 text-[0.6875rem] text-muted-foreground tabular-nums">{formatTime(m.timestamp)}</span>
             {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}
           </div>
         )}
         <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
-        {m.last_edit_timestamp !== undefined && <span className="text-[11px] text-muted-foreground/70">(edited)</span>}
+        {m.last_edit_timestamp !== undefined && <span className="text-[0.6875rem] text-muted-foreground/70">(edited)</span>}
         {m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />}
       </div>
       {!m.local_echo && <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />}
@@ -394,14 +394,14 @@ function Reactions(props: { accountId: string; message: Message; realmUrl: strin
               )
             }
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2 text-[12px] tabular-nums transition-colors hover:border-white/25',
+              'flex h-6 items-center gap-1 rounded-full border px-2 text-[0.75rem] tabular-nums transition-colors hover:border-white/25',
               mine ? 'border-sky-400/50 bg-sky-400/10 text-sky-200' : 'bg-white/[0.03] text-muted-foreground',
             )}
           >
             {custom ? (
               <img src={new URL(custom.source_url, props.realmUrl).toString()} alt="" className="size-4 object-contain" />
             ) : (
-              <span className="text-[14px] leading-none">
+              <span className="text-[0.875rem] leading-none">
                 {r.reaction_type === 'unicode_emoji' ? glyphForCode(r.emoji_code) : `:${r.emoji_name}:`}
               </span>
             )}

@@ -275,11 +275,10 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
-      {!isFeed && <TypingLine accountId={accountId} convKey={convKey} className={props.focusLayout ? FOCUS_PADDING : undefined} />}
-
       {!isFeed && (
         <Composer
-          className={props.focusLayout ? FOCUS_PADDING : undefined}
+          // The typing line below gives the space under the composer.
+          className={cn('pb-0', props.focusLayout && FOCUS_PADDING)}
           onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}
@@ -291,30 +290,50 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           onSend={(content) => sendTo(accountId, spec, content)}
         />
       )}
+
+      {/* Under the composer, as in Slack. The line takes its space while empty. */}
+      {!isFeed && <TypingLine accountId={accountId} convKey={convKey} className={props.focusLayout ? FOCUS_PADDING : undefined} />}
     </section>
   )
 }
 
 /** "Ada is typing…" above the composer, while someone types in this conversation. */
+/**
+ * "Ada is typing…" under the composer, while someone types in this
+ * conversation. The line keeps its height when nobody types, so that the
+ * messages above it do not move.
+ */
 function TypingLine({ accountId, convKey, className }: { accountId: string; convKey: string; className?: string }) {
   const typers = useApp((s) => s.sessions[accountId]?.typing[convKey])
   const users = useApp((s) => s.sessions[accountId]?.users)
   const names = Object.keys(typers ?? {}).map((id) => users?.[Number(id)]?.full_name.split(' ')[0] ?? 'Someone')
-  if (names.length === 0) return null
   const text =
-    names.length === 1
-      ? `${names[0]} is typing`
-      : names.length === 2
-        ? `${names[0]} and ${names[1]} are typing`
-        : 'Several people are typing'
+    names.length === 0
+      ? ''
+      : names.length === 1
+        ? `${names[0]} is typing…`
+        : names.length === 2
+          ? `${names[0]} and ${names[1]} are typing…`
+          : 'Several people are typing…'
   return (
-    <div className={cn('flex h-5 shrink-0 items-center gap-1.5 px-4 text-[0.75rem] text-muted-foreground', className)}>
-      <span className="flex gap-0.5" aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
-        ))}
-      </span>
-      {text}…
+    <div
+      aria-live="polite"
+      className={cn(
+        'flex h-6 shrink-0 items-center gap-1.5 px-4 text-[0.75rem] text-muted-foreground transition-opacity duration-150',
+        !text && 'opacity-0',
+        className,
+      )}
+    >
+      {text && (
+        <>
+          <span className="flex gap-0.5" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
+            ))}
+          </span>
+          {text}
+        </>
+      )}
     </div>
   )
 }

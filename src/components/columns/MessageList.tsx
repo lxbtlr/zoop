@@ -26,6 +26,8 @@ const LOAD_OLDER_THRESHOLD = 300
 const STICK_THRESHOLD = 48
 /** How long after user input a scroll event counts as the user's scroll. */
 const USER_SCROLL_WINDOW_MS = 1000
+/** Distance from the bottom, as a part of the viewport height, that shows the scroll-to-bottom button. */
+const AWAY_FRACTION = 1 / 3
 
 type Props = {
   accountId: string
@@ -63,6 +65,8 @@ export function MessageList(props: Props) {
   const userScrollAt = useRef(0)
   const prev = useRef<{ first?: number; last?: number; height: number }>({ height: 0 })
   const [newCount, setNewCount] = useState(0)
+  // Shows the scroll-to-bottom button; set only when it changes.
+  const [away, setAway] = useState(false)
 
   const pinToBottom = useCallback(() => {
     const el = scrollRef.current
@@ -85,7 +89,9 @@ export function MessageList(props: Props) {
   const onScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    const atBottom = distance < STICK_THRESHOLD
+    setAway(distance > el.clientHeight * AWAY_FRACTION)
     if (atBottom) {
       stuck.current = true
       setNewCount(0)
@@ -208,13 +214,18 @@ export function MessageList(props: Props) {
         </div>
       </div>
 
-      {newCount > 0 && (
+      {(away || newCount > 0) && (
         <button
           onClick={toBottom}
-          className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border bg-popover px-3 py-1 text-xs font-medium shadow-lg animate-in fade-in-0 slide-in-from-bottom-1 hover:bg-accent"
+          aria-label="Scroll to the newest message"
+          title="Scroll to the newest message"
+          className={cn(
+            'absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border bg-popover text-xs font-medium text-muted-foreground shadow-lg duration-200 animate-in fade-in-0 slide-in-from-bottom-3 hover:bg-accent hover:text-foreground',
+            newCount > 0 ? 'px-3 text-foreground' : 'w-8',
+          )}
         >
-          <ArrowDown className="size-3" />
-          {newCount} new
+          <ArrowDown className="size-4" />
+          {newCount > 0 && `${newCount} new`}
         </button>
       )}
     </div>

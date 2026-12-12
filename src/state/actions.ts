@@ -281,7 +281,14 @@ export async function ensureNarrow(accountId: string, spec: NarrowSpec): Promise
   const self = selfOf(accountId)
 
   setApp((s) => {
-    s.sessions[accountId].narrows[key] = { ids: [], foundOldest: false, foundNewest: false, loading: true }
+    const sess = s.sessions[accountId]
+    // Messages already loaded (by Recent, a feed, another column) show until
+    // the server's page replaces them.
+    const cached = Object.values(sess.messages)
+      .filter((m) => matchesNarrow(m, spec, selfId))
+      .map((m) => m.id)
+      .sort((a, b) => a - b)
+    sess.narrows[key] = { ids: cached, foundOldest: false, foundNewest: false, loading: true }
   })
   try {
     const res = await client.getMessages({

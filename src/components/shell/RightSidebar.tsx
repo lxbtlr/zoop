@@ -37,7 +37,7 @@ export function RightSidebar({ account }: { account: Account }) {
 
   if (!view) {
     return (
-      <aside className="flex w-[264px] shrink-0 items-center justify-center pr-2 pb-2 text-muted-foreground">
+      <aside className="flex w-64 shrink-0 items-center justify-center pr-2 pb-2 text-muted-foreground">
         Nothing selected
       </aside>
     )
@@ -50,7 +50,7 @@ export function RightSidebar({ account }: { account: Account }) {
   }
 
   return (
-    <aside className="flex w-[264px] shrink-0 flex-col gap-4 overflow-y-auto pr-2 pb-2 pl-1">
+    <aside className="flex w-64 shrink-0 flex-col gap-4 overflow-y-auto pr-2 pb-2 pl-1">
       <div className="space-y-2 px-2">
         <div className="flex items-center gap-2 font-medium">
           <Icon className="size-4" style={{ color: sub?.color }} strokeWidth={2.25} />
@@ -75,10 +75,10 @@ export function RightSidebar({ account }: { account: Account }) {
               key={r.key}
               onClick={() => open(r.key)}
               className={cn(
-                'flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
-                r.key === focusedKey && 'bg-sidebar-accent text-sidebar-foreground',
-                r.state !== 'shown' && 'text-muted-foreground',
-                r.unread > 0 && 'font-medium text-sidebar-foreground',
+                'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+                r.key === focusedKey && 'bg-foreground/10 font-medium text-foreground',
+                r.state !== 'shown' && 'text-muted-foreground/60',
+                r.unread > 0 && 'font-medium text-foreground',
               )}
             >
               {r.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}

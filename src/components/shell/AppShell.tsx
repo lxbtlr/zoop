@@ -29,7 +29,7 @@ export function AppShell({ account }: { account: Account }) {
       </TitleBar>
       <div className="flex min-h-0 flex-1">
         {leftOpen && <LeftSidebar account={account} />}
-        <main className="mx-2 mb-2 min-w-0 flex-1 overflow-hidden rounded-[10px] border bg-background shadow-[0_1px_2px_rgb(0_0_0/0.4)]">
+        <main className="mx-2 mb-2 min-w-0 flex-1 overflow-hidden rounded-xl border bg-background">
           <Strip account={account} />
         </main>
         {rightOpen && <RightSidebar account={account} />}

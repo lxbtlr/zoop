@@ -42,11 +42,11 @@ export function LeftSidebar({ account }: { account: Account }) {
   const session = useSession(account.id)
 
   return (
-    <aside className="flex w-[244px] shrink-0 flex-col pb-2 pl-2">
+    <aside className="flex w-60 shrink-0 flex-col pb-2 pl-2">
       <div data-drag className="flex items-center gap-1 px-1 pb-3">
         <OrgSwitcher account={account} />
         <button
-          className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+          className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
           aria-label="Open channel"
           onClick={() => setApp((s) => void (s.channelPickerOpen = true))}
         >
@@ -67,7 +67,7 @@ function OrgSwitcher({ account }: { account: Account }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-medium outline-none hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent">
+      <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-medium outline-none hover:bg-foreground/5 data-[state=open]:bg-foreground/10">
         <RealmIcon src={account.realmIcon} name={account.realmName} />
         <span className="truncate">{account.realmName}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -125,7 +125,7 @@ function ChannelList({ account, session }: { account: Account; session: Session 
     return (
       <div className="flex-1 space-y-2 px-3 pt-2">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="h-4 animate-pulse rounded bg-sidebar-accent" style={{ width: `${50 + ((i * 37) % 40)}%` }} />
+          <div key={i} className="h-4 animate-pulse rounded bg-foreground/5" style={{ width: `${50 + ((i * 37) % 40)}%` }} />
         ))}
       </div>
     )
@@ -201,13 +201,13 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             key={key}
             onClick={() => open(c.userIds)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
-              props.active && focusedKey === key && 'bg-sidebar-accent text-sidebar-foreground',
-              unread > 0 && 'font-medium text-sidebar-foreground',
+              'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
+              unread > 0 && 'font-medium text-foreground',
             )}
           >
             {c.userIds.length > 1 ? (
-              <Users className="size-3.5 shrink-0 text-muted-foreground" />
+              <Users className="size-4 shrink-0" />
             ) : (
               <UserAvatar
                 src={other?.avatar_url ? new URL(other.avatar_url, account.realmUrl).toString() : null}
@@ -269,13 +269,13 @@ function Section(props: {
       <div
         className={cn(
           'group/section flex h-6 items-center gap-1 rounded-md pr-2.5 pl-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
-          props.active && 'bg-sidebar-accent text-sidebar-foreground',
+          props.active && 'bg-foreground/10 font-medium text-foreground',
         )}
       >
         <button
           aria-label={props.collapsed ? `Expand ${props.title}` : `Collapse ${props.title}`}
           onClick={props.onToggle}
-          className="rounded p-0.5 hover:bg-sidebar-accent hover:text-foreground"
+          className="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground"
         >
           <ChevronDown className={cn('size-3 transition-transform', props.collapsed && '-rotate-90')} />
         </button>
@@ -304,13 +304,13 @@ function ChannelRow(props: {
     <button
       onClick={props.onClick}
       className={cn(
-        'group flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
-        props.active && 'bg-sidebar-accent text-sidebar-foreground',
-        showUnread && 'font-medium text-sidebar-foreground',
+        'group flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+        props.active && 'bg-foreground/10 font-medium text-foreground',
+        showUnread && 'font-medium text-foreground',
         sub.is_muted && 'opacity-50',
       )}
     >
-      <Icon className="size-3.5 shrink-0" style={{ color: sub.color }} strokeWidth={2.25} />
+      <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
       <span className="truncate">{sub.name}</span>
       {showUnread && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
     </button>

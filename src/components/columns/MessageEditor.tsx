@@ -9,8 +9,8 @@ import { Composer } from './Composer'
 
 /**
  * A message in edit: a composer with the message's Markdown source, in
- * place of its content. Enter saves (on a phone, the send button); Escape
- * cancels. Both return the caret to the column's composer.
+ * place of its content. Enter or the send button saves; Escape cancels.
+ * Both return the caret to the column's composer.
  */
 export function MessageEditor(props: { accountId: string; message: Message }) {
   const { accountId, message } = props

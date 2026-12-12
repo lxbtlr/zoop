@@ -11,7 +11,7 @@ import {
   type Suggestion,
 } from '@/lib/autocomplete'
 import { registerComposer } from '@/lib/composer-registry'
-import { isMobileNow, useIsMobile } from '@/lib/mobile'
+import { useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { clientFor, ensureTopics } from '@/state/actions'
 import { useApp } from '@/state/store'
@@ -195,8 +195,7 @@ export function Composer(props: {
         return
       }
     }
-    // On a phone, return adds a line, as in native chat apps; the send button sends.
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isMobileNow()) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       void send()
     } else if (e.key === 'Escape') {

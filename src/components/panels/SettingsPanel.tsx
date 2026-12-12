@@ -26,13 +26,14 @@ const SECTIONS: { id: SettingsSection; label: string; icon: typeof Bell }[] = [
 export function SettingsPanel({ section }: { section: SettingsSection }) {
   return (
     <>
-      <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2">
+      {/* On a phone the section list is a row of tabs above the content. */}
+      <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2 max-md:flex max-md:w-full max-md:gap-1 max-md:space-y-0 max-md:overflow-x-auto max-md:border-r-0 max-md:border-b">
         {SECTIONS.map((s) => (
           <button
             key={s.id}
             onClick={() => openPanel({ kind: 'settings', section: s.id }, true)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground max-md:w-auto max-md:shrink-0',
               section === s.id && 'bg-foreground/10 font-medium text-foreground',
             )}
           >

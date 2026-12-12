@@ -17,6 +17,9 @@ import { hasReacted, toggleReaction } from '@/state/message-ops'
 import { dmTitle, useApp } from '@/state/store'
 import { cn } from '@/lib/utils'
 
+/** How long a touch must rest to open the menu. */
+const LONG_PRESS_MS = 450
+
 type MenuState = { open: boolean; x: number; y: number; targets: Target[] }
 
 const useMenu = create<MenuState>(() => ({ open: false, x: 0, y: 0, targets: [] }))
@@ -42,6 +45,50 @@ export function ContextMenuHost() {
     }
     document.addEventListener('contextmenu', onContextMenu)
     return () => document.removeEventListener('contextmenu', onContextMenu)
+  }, [])
+
+  // Touch screens have no right click: a long press opens the menu. Only
+  // touches start it, so a mouse never does.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let start = { x: 0, y: 0 }
+    let fired = false
+    const cancel = () => clearTimeout(timer)
+    function onStart(e: TouchEvent) {
+      cancel()
+      fired = false
+      if (e.touches.length !== 1) return
+      const el = e.target as HTMLElement
+      if (el.closest('input, textarea, [contenteditable="true"]') || targetsAt(el).length === 0) return
+      const t = e.touches[0]
+      start = { x: t.clientX, y: t.clientY }
+      timer = setTimeout(() => {
+        fired = true
+        navigator.vibrate?.(10)
+        openMenu(targetsAt(el), start.x, start.y)
+      }, LONG_PRESS_MS)
+    }
+    function onMove(e: TouchEvent) {
+      const t = e.touches[0]
+      if (t && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10) cancel()
+    }
+    function onEnd(e: TouchEvent) {
+      cancel()
+      // The press opened the menu; the touch's click must not also act.
+      if (fired) e.preventDefault()
+      fired = false
+    }
+    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchmove', onMove, { passive: true })
+    document.addEventListener('touchend', onEnd)
+    document.addEventListener('touchcancel', cancel)
+    return () => {
+      cancel()
+      document.removeEventListener('touchstart', onStart)
+      document.removeEventListener('touchmove', onMove)
+      document.removeEventListener('touchend', onEnd)
+      document.removeEventListener('touchcancel', cancel)
+    }
   }, [])
 
   return (

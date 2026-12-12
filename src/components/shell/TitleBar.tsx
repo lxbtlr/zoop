@@ -1,9 +1,10 @@
-import { PanelLeft, PanelRight } from 'lucide-react'
+import { Menu, PanelLeft, PanelRight, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { isMac, modKey } from '@/lib/platform'
+import { openDrawer, useIsMobile } from '@/lib/mobile'
 import { platform } from '@/platform'
 import { setApp, useApp } from '@/state/store'
 
@@ -29,9 +30,17 @@ export function TitleBar({ children }: { children?: ReactNode }) {
   )
 }
 
-/** Shows or hides the left sidebar. */
+/** Shows or hides the left sidebar. In the mobile layout, opens it as a drawer. */
 export function SidebarToggle() {
   const open = useApp((s) => s.leftSidebarOpen)
+  const mobile = useIsMobile()
+  if (mobile) {
+    return (
+      <ChromeButton label="Open sidebar" onClick={() => openDrawer('left')}>
+        <Menu />
+      </ChromeButton>
+    )
+  }
   return (
     <ChromeButton
       label="Toggle sidebar"
@@ -44,9 +53,17 @@ export function SidebarToggle() {
   )
 }
 
-/** Shows or hides the people list. */
+/** Shows or hides the people list. In the mobile layout, opens it as a drawer. */
 export function PeopleToggle() {
   const open = useApp((s) => s.rightSidebarOpen)
+  const mobile = useIsMobile()
+  if (mobile) {
+    return (
+      <ChromeButton label="People" onClick={() => openDrawer('right')}>
+        <Users />
+      </ChromeButton>
+    )
+  }
   return (
     <ChromeButton
       label="Toggle people"

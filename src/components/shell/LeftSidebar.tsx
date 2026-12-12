@@ -31,6 +31,7 @@ import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { ui } from '@/components/dialogs/ui'
 import { openPanel } from '@/components/panels/panel-store'
+import { closeDrawer } from '@/lib/mobile'
 import { clientFor, ensureMessages, ensureTopics, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
 import { computeStrip, viewEntries } from '@/state/strip'
 import { dmKey } from '@/state/narrow'
@@ -62,18 +63,21 @@ function unreadTotal(session: Session | undefined): number {
   return total
 }
 
-export function LeftSidebar({ account }: { account: Account }) {
+export function LeftSidebar({ account, className }: { account: Account; className?: string }) {
   const session = useSession(account.id)
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col pb-2 pl-2">
+    <aside className={cn('flex w-60 shrink-0 flex-col pb-2 pl-2', className)}>
       {/* Same height as the panel header, below the panel's 1px border, so both rows share a center line. */}
       <div data-tauri-drag-region="deep" className="mt-px mb-2 flex h-11 shrink-0 items-center gap-1 px-1">
         <OrgSwitcher account={account} />
         <button
           className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
           aria-label="Open channel"
-          onClick={() => setApp((s) => void (s.paletteOpen = true))}
+          onClick={() => {
+            closeDrawer()
+            setApp((s) => void (s.paletteOpen = true))
+          }}
         >
           <Search className="size-4" />
         </button>
@@ -240,7 +244,10 @@ function ChannelList({ account, session }: { account: Account; session: Session 
 function BrowseChannels({ accountId, count }: { accountId: string; count: number }) {
   return (
     <button
-      onClick={() => openPanel({ kind: 'channels', accountId, filter: count > 0 ? 'not-subscribed' : 'all' })}
+      onClick={() => {
+        closeDrawer()
+        openPanel({ kind: 'channels', accountId, filter: count > 0 ? 'not-subscribed' : 'all' })
+      }}
       className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.75rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <LayoutList className="size-4" />
@@ -266,7 +273,10 @@ function FixedViews(props: { accountId: string; session: Session; activeView: Vi
         return (
           <button
             key={view}
-            onClick={() => selectView(props.accountId, view)}
+            onClick={() => {
+              selectView(props.accountId, view)
+              closeDrawer()
+            }}
             className={cn(
               'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               active && 'bg-foreground/10 font-medium text-foreground',
@@ -290,6 +300,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
   const conversations = showAll ? all : all.slice(0, DM_LIST_SIZE)
 
   function open(userIds: number[]) {
+    closeDrawer()
     const key = openDm(account.id, userIds)
     requestAnimationFrame(() => focusColumnComposer(key))
   }
@@ -522,6 +533,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
 
   const open = (key: string) => {
     revealColumn(accountId, key)
+    closeDrawer()
     requestAnimationFrame(() => focusColumnComposer(key))
   }
 

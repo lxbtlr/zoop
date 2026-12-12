@@ -64,6 +64,9 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
   // The press that may become a drag. `backdrop`: it started outside the image.
   const press = useRef<{ x: number; y: number; startX: number; startY: number; backdrop: boolean } | null>(null)
   const [dragging, setDragging] = useState(false)
+  // Touch points on the stage, and the pinch that two of them make.
+  const points = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ dist: number; view: View } | null>(null)
 
   // Uploads need the account's credentials: a blob URL on the desktop, a
   // temporary URL in a browser.
@@ -124,7 +127,7 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
   }
 
   return (
-    <div role="dialog" aria-modal aria-label={image.name} className="fixed inset-0 z-[100] flex flex-col bg-black/90 text-white">
+    <div role="dialog" aria-modal aria-label={image.name} className="fixed inset-0 z-[100] flex flex-col bg-black/90 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white">
       <header className="flex h-12 shrink-0 items-center gap-1 px-3">
         <span className="min-w-0 truncate text-[0.8125rem] font-medium">{image.name}</span>
         {count > 1 && <span className="shrink-0 pl-2 text-[0.75rem] text-white/60 tabular-nums">{index + 1} / {count}</span>}
@@ -153,14 +156,32 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
 
       <div
         ref={stage}
-        className={cn('relative min-h-0 flex-1 overflow-hidden select-none', view.scale > 1 && 'cursor-grab', dragging && 'cursor-grabbing')}
+        className={cn('relative min-h-0 flex-1 touch-none overflow-hidden select-none', view.scale > 1 && 'cursor-grab', dragging && 'cursor-grabbing')}
         onPointerDown={(e) => {
           if (e.button !== 0) return
-          // The target before the capture below: the image, or the backdrop around it.
-          press.current = { x: view.x, y: view.y, startX: e.clientX, startY: e.clientY, backdrop: e.target === e.currentTarget }
+          points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
           e.currentTarget.setPointerCapture(e.pointerId)
+          if (points.current.size === 2) {
+            // A second finger: a pinch, not a pan or a tap.
+            const [a, b] = [...points.current.values()]
+            pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), view }
+            press.current = null
+            return
+          }
+          // The target before the capture above: the image, or the backdrop around it.
+          press.current = { x: view.x, y: view.y, startX: e.clientX, startY: e.clientY, backdrop: e.target === e.currentTarget }
         }}
         onPointerMove={(e) => {
+          if (points.current.has(e.pointerId)) points.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          const pz = pinch.current
+          if (pz && points.current.size === 2) {
+            const [a, b] = [...points.current.values()]
+            const r = e.currentTarget.getBoundingClientRect()
+            const cx = (a.x + b.x) / 2 - r.left - r.width / 2
+            const cy = (a.y + b.y) / 2 - r.top - r.height / 2
+            setView(zoomedAt(pz.view, (pz.view.scale * Math.hypot(a.x - b.x, a.y - b.y)) / pz.dist, cx, cy))
+            return
+          }
           const p = press.current
           if (!p) return
           const dx = e.clientX - p.startX
@@ -168,12 +189,31 @@ function ViewerBody(props: { accountId: string; image: ViewerImage; index: numbe
           if (!dragging && Math.abs(dx) + Math.abs(dy) > 3) setDragging(true)
           if (view.scale > 1 && (dragging || Math.abs(dx) + Math.abs(dy) > 3)) setView((v) => ({ ...v, x: p.x + dx, y: p.y + dy }))
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          points.current.delete(e.pointerId)
+          if (pinch.current) {
+            if (points.current.size < 2) pinch.current = null
+            return
+          }
           const p = press.current
           press.current = null
           setDragging(false)
+          if (!p) return
+          const dx = e.clientX - p.startX
+          const dy = e.clientY - p.startY
+          // On a touch screen, a sideways swipe on a fitted image moves to the next or previous image.
+          if (e.pointerType === 'touch' && view.scale === 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            stepImageViewer(dx < 0 ? 1 : -1)
+            return
+          }
           // A click on the backdrop, without a drag, closes the viewer.
-          if (p?.backdrop && !dragging) closeImageViewer()
+          if (p.backdrop && !dragging) closeImageViewer()
+        }}
+        onPointerCancel={(e) => {
+          points.current.delete(e.pointerId)
+          if (points.current.size < 2) pinch.current = null
+          press.current = null
+          setDragging(false)
         }}
         onDoubleClick={(e) => {
           if (e.target === e.currentTarget) return

@@ -56,8 +56,9 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
 
   return (
     <>
-      <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2">
-        <div className="mb-2 flex h-7 items-center gap-1.5 px-2 text-[0.8125rem] font-medium">
+      {/* On a phone the section list is a row of tabs above the content. */}
+      <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2 max-md:flex max-md:w-full max-md:gap-1 max-md:space-y-0 max-md:overflow-x-auto max-md:border-r-0 max-md:border-b">
+        <div className="mb-2 flex h-7 items-center gap-1.5 px-2 text-[0.8125rem] font-medium max-md:hidden">
           <Icon className="size-4 shrink-0" style={{ color: subscription?.color }} strokeWidth={2.25} />
           <span className="truncate">{sub.name}</span>
         </div>
@@ -66,7 +67,7 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
             key={s.id}
             onClick={() => openPanel({ kind: 'channel', accountId, streamId, section: s.id }, true)}
             className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground max-md:w-auto max-md:shrink-0',
               section === s.id && 'bg-foreground/10 font-medium text-foreground',
             )}
           >

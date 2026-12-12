@@ -1,3 +1,5 @@
+import { isMobileNow } from './mobile'
+
 // Columns register their DOM nodes here, so that keyboard commands can move
 // focus without a React re-render round trip. The strip also publishes the
 // order it displays, which can lag behind the computed order while the
@@ -23,12 +25,16 @@ export function getDisplayedOrder(): string[] {
   return displayedOrder
 }
 
-/** Scrolls the column into view and puts the caret in its composer. */
+/**
+ * Scrolls the column into view and puts the caret in its composer. In the
+ * mobile layout the caret stays out: it would open the on-screen keyboard
+ * over the messages the user came to read.
+ */
 export function focusColumnComposer(key: string): void {
   const n = nodes.get(key)
   if (!n) return
   n.root.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
-  n.composer?.focus({ preventScroll: true })
+  if (!isMobileNow()) n.composer?.focus({ preventScroll: true })
 }
 
 /**

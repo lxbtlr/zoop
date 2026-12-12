@@ -1,11 +1,13 @@
 import { CommandPalette } from '@/components/CommandPalette'
 import { Strip } from '@/components/columns/Strip'
+import { useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { platform } from '@/platform'
 import { useApp, type Account } from '@/state/store'
 import { RealmIcon } from './Identity'
 import { LeftSidebar } from './LeftSidebar'
 import { RightSidebar } from './RightSidebar'
+import { MobileShell } from './MobileShell'
 import { TitleBar } from './TitleBar'
 
 /**
@@ -17,6 +19,8 @@ import { TitleBar } from './TitleBar'
 export function AppShell({ account }: { account: Account }) {
   const leftOpen = useApp((s) => s.leftSidebarOpen)
   const rightOpen = useApp((s) => s.rightSidebarOpen)
+  const mobile = useIsMobile()
+  if (mobile) return <MobileShell account={account} />
 
   return (
     <div className="flex h-full flex-col">

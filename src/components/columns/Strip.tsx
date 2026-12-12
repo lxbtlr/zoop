@@ -7,6 +7,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { useStrip } from '@/hooks/useStrip'
 import { setDisplayedOrder } from '@/lib/column-focus'
 import { PeopleToggle, SidebarToggle } from '@/components/shell/TitleBar'
+import { useIsMobile } from '@/lib/mobile'
 import { modKey } from '@/lib/platform'
 import { platform } from '@/platform'
 import { cn } from '@/lib/utils'
@@ -22,6 +23,7 @@ const web = platform.kind === 'web'
 
 /** The main panel: a header for the selected view and its columns. */
 export function Strip({ account }: { account: Account }) {
+  const mobile = useIsMobile()
   const view = useApp((s) => s.activeView[account.id] ?? null)
   const session = useApp((s) => s.sessions[account.id])
   const streamId = viewStreamId(view)
@@ -30,7 +32,7 @@ export function Strip({ account }: { account: Account }) {
   if (!view || (streamId !== null && !sub)) {
     return (
       <div className="flex h-full flex-col">
-        {web && (
+        {(web || mobile) && (
           <header className="flex h-11 shrink-0 items-center px-2">
             <SidebarToggle />
             <span className="ml-auto">
@@ -54,26 +56,31 @@ export function Strip({ account }: { account: Account }) {
   return (
     <div className="relative flex h-full flex-col">
       {/* A container: narrow headers drop the text labels first. */}
-      <header className={cn('@container flex h-11 shrink-0 items-center gap-2 border-b', web ? 'px-2' : 'px-3.5')}>
-        {web && <SidebarToggle />}
+      <header className={cn('@container flex h-11 shrink-0 items-center gap-2 border-b', web || mobile ? 'px-2' : 'px-3.5')}>
+        {(web || mobile) && <SidebarToggle />}
         <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
         <span className="truncate font-medium">{meta.title}</span>
         <ColumnCount accountId={account.id} view={view} />
-        {view !== 'dm' && <LayoutSwitch className="ml-auto" />}
+        {/* The mobile layout is always the focus layout. */}
+        {view !== 'dm' && !mobile && <LayoutSwitch className="ml-auto" />}
         {canCompose && (
           // Same height and surface as the layout switch beside it.
           <button
             onClick={() => setDraftOpen(account.id, true)}
             className={cn(
-              'flex h-7 items-center gap-1.5 rounded-md bg-muted px-2.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground',
-              view === 'dm' && 'ml-auto',
+              'flex h-7 items-center gap-1.5 rounded-md bg-muted px-2.5 text-[0.75rem] text-muted-foreground transition-colors hover:text-foreground',
+              (view === 'dm' || mobile) && 'ml-auto',
             )}
           >
             <Plus className="size-3.5" />
             <span className="@max-md:hidden">{streamId === null ? 'New message' : 'New topic'}</span>
           </button>
         )}
-        {web && <PeopleToggle />}
+        {(web || mobile) && (
+          <span className={cn(mobile && !canCompose && 'ml-auto')}>
+            <PeopleToggle />
+          </span>
+        )}
       </header>
 
       <Columns key={view} account={account} view={view} streamName={sub?.name} />
@@ -98,7 +105,7 @@ function LayoutSwitch({ className }: { className?: string }) {
           title={o.label}
           onClick={() => setLayout(o.value)}
           className={cn(
-            'flex h-6 items-center gap-1.5 rounded px-2 text-[12px] text-muted-foreground transition-colors hover:text-foreground',
+            'flex h-6 items-center gap-1.5 rounded px-2 text-[0.75rem] text-muted-foreground transition-colors hover:text-foreground',
             layout === o.value && 'bg-background text-foreground shadow-sm',
           )}
         >
@@ -133,6 +140,8 @@ const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })
 
 function Columns(props: { account: Account; view: ViewKey; streamName?: string }) {
   const { account, view } = props
+  // The layout below reads the mobile state; this renders again when it changes.
+  useIsMobile()
   const streamId = viewStreamId(view)
   const status = useApp((s) => s.sessions[account.id]?.status)
   const topics = useApp((s) => (streamId === null ? undefined : s.sessions[account.id]?.topics[streamId]))

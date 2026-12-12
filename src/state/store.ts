@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
+import { isMobileNow } from '@/lib/mobile'
 import type { QueueStatus } from '@/zulip/event-queue'
 import type {
   ChannelFolder,
@@ -291,8 +292,9 @@ export const topicPolicy = (session: Session | undefined, streamId: number, key:
   session?.userTopics[streamId]?.[key] ?? 0
 
 /** The layout in effect for an account's active view. Direct messages always use focus. */
+/** The layout that shows: DMs and the mobile layout always use focus. */
 export function effectiveLayout(state: AppState, accountId: string): 'columns' | 'focus' {
-  return state.activeView[accountId] === 'dm' ? 'focus' : state.layout
+  return state.activeView[accountId] === 'dm' || isMobileNow() ? 'focus' : state.layout
 }
 
 /** Total unread count of one stream. Muted topics do not count. */

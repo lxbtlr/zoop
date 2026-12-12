@@ -17,7 +17,7 @@ export function PanelHost() {
   return (
     <Dialog open={!!panel} onOpenChange={(open) => !open && closePanels()}>
       {panel && (
-        <DialogContent className="flex h-[min(80vh,680px)] w-[min(90vw,768px)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+        <DialogContent className="flex h-[min(80vh,680px)] w-[min(90vw,768px)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none max-md:h-dvh max-md:w-screen max-md:rounded-none max-md:border-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]">
           <header className="flex h-11 shrink-0 items-center gap-1 border-b pr-12 pl-3">
             {stack.length > 1 && (
               <button
@@ -30,7 +30,7 @@ export function PanelHost() {
             )}
             <DialogTitle className="truncate pl-1 text-[0.8125rem] font-medium">{panelTitle(panel)}</DialogTitle>
           </header>
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 max-md:flex-col">
             <PanelBody panel={panel} />
           </div>
         </DialogContent>

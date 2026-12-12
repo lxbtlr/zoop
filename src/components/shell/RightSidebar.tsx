@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { VirtualList } from '@/components/VirtualList'
 import { focusColumnComposer } from '@/lib/column-focus'
+import { closeDrawer } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { ensureSubscribers, openDm } from '@/state/actions'
 import { peopleGroups, type PeopleGroup } from '@/state/people'
@@ -19,12 +20,12 @@ import { PresenceDot, StatusEmoji } from './Presence'
 const NO_PREFS = emptyPrefs()
 
 /** The people of the conversation, the channel and the organization. */
-export function RightSidebar({ account }: { account: Account }) {
+export function RightSidebar({ account, className }: { account: Account; className?: string }) {
   const view = useApp((s) => s.activeView[account.id] ?? null)
   const session = useApp((s) => s.sessions[account.id])
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col gap-3 pr-2 pb-2 pl-1">
+    <aside className={cn('flex w-64 shrink-0 flex-col gap-3 pr-2 pb-2 pl-1', className)}>
       {!session || !view ? (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">Nothing selected</div>
       ) : (
@@ -125,6 +126,7 @@ function PersonRow(props: { account: Account; session: Session; userId: number }
       data-user-id={userId}
       onClick={() => {
         if (self) return
+        closeDrawer()
         const key = openDm(account.id, [userId])
         requestAnimationFrame(() => focusColumnComposer(key))
       }}

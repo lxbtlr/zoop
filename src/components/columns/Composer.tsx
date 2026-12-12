@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react'
+import { ArrowUp, Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -9,6 +9,7 @@ import {
   type Suggestion,
 } from '@/lib/autocomplete'
 import { registerComposer } from '@/lib/composer-registry'
+import { isMobileNow, useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { clientFor } from '@/state/actions'
 import { useApp } from '@/state/store'
@@ -40,6 +41,7 @@ export function Composer(props: {
   onSend: (content: string) => Promise<void>
 }) {
   const { accountId, draftKey } = props
+  const mobile = useIsMobile()
   const [content, setContent] = useState(() => (draftKey ? (getDraft(accountId, draftKey)?.content ?? '') : ''))
   const [uploads, setUploads] = useState(0)
   const [dragOver, setDragOver] = useState(false)
@@ -165,7 +167,8 @@ export function Composer(props: {
         return
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // On a phone, return adds a line, as in native chat apps; the send button sends.
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isMobileNow()) {
       e.preventDefault()
       void send()
     } else if (e.key === 'Escape') {
@@ -245,10 +248,26 @@ export function Composer(props: {
             aria-label="Attach files"
             title="Attach files"
             onClick={() => fileRef.current?.click()}
-            className="m-1 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground"
+            className={cn(
+              'm-1 rounded-md p-1.5 text-muted-foreground transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground',
+              !mobile && 'opacity-0',
+            )}
           >
             <Paperclip className="size-3.5" />
           </button>
+          {mobile && (
+            <button
+              type="button"
+              aria-label="Send"
+              // Keep the keyboard open: the press must not take focus from the text field.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => void send()}
+              disabled={!content.trim() || uploads > 0}
+              className="m-1 ml-0 rounded-full bg-foreground p-1.5 text-background transition-opacity disabled:opacity-30"
+            >
+              <ArrowUp className="size-4" />
+            </button>
+          )}
           <input
             ref={fileRef}
             type="file"

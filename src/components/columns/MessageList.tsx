@@ -426,6 +426,7 @@ function HoverToolbar(props: { accountId: string; message: Message; narrowKey: s
   }
   return (
     <div
+      data-hover-toolbar
       className="absolute -top-3 right-3 z-10 hidden items-center rounded-md border bg-popover p-0.5 shadow-md group-hover/msg:flex"
       // A click on the toolbar must not open the row's menu or start a selection.
       onMouseDown={(e) => e.preventDefault()}

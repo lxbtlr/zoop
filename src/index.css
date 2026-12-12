@@ -192,3 +192,35 @@
   /* Search matches, from the server's match_content. */
   & .highlight { @apply rounded-sm bg-amber-400/25 text-amber-100; }
 }
+/* Mobile layout (see src/lib/mobile.ts). Outside the layers, so that these
+   rules win over the utility classes. */
+@media (max-width: 767px) {
+  /* Text and spacing are in rem: a larger root makes the whole interface a
+     little larger, for reading and touch. */
+  html {
+    font-size: 17.5px;
+  }
+  /* iOS zooms into text fields with text smaller than 16px. */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+html,
+body {
+  /* No rubber-band scroll of the whole page, as in native apps. */
+  overscroll-behavior: none;
+}
+
+/* Touch screens have no hover. A long press opens the message menu
+   instead, so the system's own long-press menu stays out of messages. */
+@media (hover: none) {
+  [data-hover-toolbar] {
+    display: none !important;
+  }
+  [data-ctx] {
+    -webkit-touch-callout: none;
+  }
+}

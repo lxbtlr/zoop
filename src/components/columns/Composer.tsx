@@ -33,6 +33,16 @@ export function Composer(props: {
   columnKey?: string
   /** Keeps the unsent text under this key (see drafts.ts), across views and restarts. */
   draftKey?: string
+  /** Text to start with, when there is no draft: the source of a message to edit. */
+  initialContent?: string
+  /** Puts the caret at the end of the text when the composer appears. */
+  autoFocus?: boolean
+  /** Escape, when no suggestion list is open. Without it, Escape leaves the field. */
+  onEscape?: () => void
+  /** Keeps the text while `onSend` runs, for an edit: the composer goes away when it succeeds. */
+  keepOnSend?: boolean
+  /** Up arrow in an empty composer: edits the user's last message. Returns false when there is none to edit. */
+  onEditLast?: () => boolean
   className?: string
   ref?: React.Ref<HTMLTextAreaElement>
   placeholder: string
@@ -44,7 +54,7 @@ export function Composer(props: {
 }) {
   const { accountId, draftKey } = props
   const mobile = useIsMobile()
-  const [content, setContent] = useState(() => (draftKey ? (getDraft(accountId, draftKey)?.content ?? '') : ''))
+  const [content, setContent] = useState(() => (draftKey ? getDraft(accountId, draftKey)?.content : undefined) ?? props.initialContent ?? '')
   const [uploads, setUploads] = useState(0)
   const [dragOver, setDragOver] = useState(false)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
@@ -88,6 +98,14 @@ export function Composer(props: {
       if (pending.current !== null) updateDraft(accountId, draftKey, { content: pending.current })
     }
   }, [accountId, draftKey])
+
+  const { autoFocus } = props
+  useEffect(() => {
+    const el = textRef.current
+    if (!autoFocus || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [autoFocus])
 
   // Grow with the content, up to a limit.
   useEffect(() => {
@@ -139,6 +157,14 @@ export function Composer(props: {
   async function send() {
     const text = content.trim()
     if (!text || uploads > 0) return
+    if (props.keepOnSend) {
+      try {
+        await props.onSend(text)
+      } catch (err) {
+        toast.error('Message not saved', { description: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
     // The message shows at once as a local echo, so the composer clears at
     // once too; a failed send puts the text back.
     setContent('')
@@ -174,7 +200,14 @@ export function Composer(props: {
       e.preventDefault()
       void send()
     } else if (e.key === 'Escape') {
-      e.currentTarget.blur()
+      if (props.onEscape) {
+        e.preventDefault()
+        props.onEscape()
+      } else {
+        e.currentTarget.blur()
+      }
+    } else if (e.key === 'ArrowUp' && !content && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && props.onEditLast?.()) {
+      e.preventDefault()
     }
   }
 
@@ -222,6 +255,7 @@ export function Composer(props: {
         <div className="flex items-end">
           <textarea
             ref={setRefs}
+            data-composer
             rows={1}
             value={content}
             onChange={(e) => {

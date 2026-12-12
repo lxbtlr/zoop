@@ -20,7 +20,9 @@ import {
 } from '@/state/actions'
 import { dmConvKey, narrowKey, topicConvKey } from '@/state/narrow'
 import type { StripEntry } from '@/state/strip'
+import { canEdit, isOwn } from '@/state/message-ops'
 import { useApp, type Account } from '@/state/store'
+import { startEdit } from '@/lib/message-edit'
 import { PresenceDot } from '@/components/shell/Presence'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
@@ -142,6 +144,19 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   }, [focused, narrow?.ids, narrow?.foundNewest, accountId, spec])
 
   const onLoadOlder = useCallback(() => void loadOlder(accountId, spec), [accountId, spec])
+  // Up arrow in the empty composer edits the user's newest message here, if it is still editable.
+  const editLast = useCallback(() => {
+    const session = useApp.getState().sessions[accountId]
+    const ids = session?.narrows[key]?.ids ?? []
+    for (let i = ids.length - 1; i >= 0; i--) {
+      const m = session?.messages[ids[i]]
+      if (!m || m.local_echo || !isOwn(m, accountId)) continue
+      if (!canEdit(m, accountId)) return false
+      startEdit({ accountId, messageId: m.id, narrowKey: key })
+      return true
+    }
+    return false
+  }, [accountId, key])
   const onFocus = useCallback(() => focusColumn(accountId, entry.key), [accountId, entry.key])
   const title = entry.title || 'general chat'
   const isFeed = spec.kind === 'feed'
@@ -269,6 +284,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           accountId={accountId}
           columnKey={entry.key}
           draftKey={convKey || undefined}
+          onEditLast={editLast}
           ref={composerRef}
           placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
           onFocus={onFocus}

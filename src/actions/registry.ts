@@ -45,7 +45,6 @@ import {
   canDelete,
   canEdit,
   deleteMessage,
-  editContent,
   getRawContent,
   isResolved,
   markRead,
@@ -59,7 +58,8 @@ import {
   toggleResolved,
   toggleStar,
 } from '@/state/message-ops'
-import { convKeyOfMessage, dmKey, dmParticipants, topicKey } from '@/state/narrow'
+import { convKeyOfMessage, dmKey, dmParticipants, narrowKey, topicKey } from '@/state/narrow'
+import { startEdit } from '@/lib/message-edit'
 import { effectiveLayout, isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
 import { defineAction, type Action, type Target, type TargetKind, type TargetOf } from './types'
 
@@ -139,16 +139,8 @@ const messageActions = [
     label: 'Edit',
     icon: Pencil,
     when: (t) => canEdit(t.message, t.accountId),
-    run: async (t) => {
-      const content = await ui.prompt({
-        title: 'Edit message',
-        initial: '',
-        load: () => getRawContent(t.accountId, t.message.id),
-        multiline: true,
-        submitLabel: 'Save',
-      })
-      if (content !== null && content.trim()) await editContent(t.accountId, t.message.id, content)
-    },
+    // The message turns into an editor in place.
+    run: (t) => startEdit({ accountId: t.accountId, messageId: t.message.id, narrowKey: narrowKey(t.spec) }),
   }),
   defineAction({
     id: 'message.star',

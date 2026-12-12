@@ -5,6 +5,8 @@ import { StatusEmoji } from '@/components/shell/Presence'
 import { formatDay, formatTime, sameDay } from '@/lib/format'
 import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
 import { openImageFromClick } from '@/lib/image-viewer'
+import { useMessageEdit } from '@/lib/message-edit'
+import { MessageEditor } from './MessageEditor'
 import { openExternalLink } from '@/lib/links'
 import { cn } from '@/lib/utils'
 import { actionsFor, runAction } from '@/actions/registry'
@@ -290,6 +292,9 @@ const MessageRow = memo(function MessageRow(props: {
   const avatarUrl = avatar ? new URL(avatar, realmUrl).toString() : null
   const name = sender?.full_name ?? m.sender_full_name
   const starred = m.flags.includes('starred')
+  const editing = useMessageEdit(
+    (s) => s.current?.accountId === accountId && s.current.messageId === m.id && s.current.narrowKey === props.narrowKey,
+  )
 
   // Uploaded images need the account's credentials.
   useEffect(() => {
@@ -303,7 +308,8 @@ const MessageRow = memo(function MessageRow(props: {
         })
         .catch(() => img.classList.add('zoop-image-failed'))
     }
-  }, [html, accountId])
+    // After an edit, the content shows again and its images load again.
+  }, [html, accountId, editing])
 
   return (
     <div
@@ -351,11 +357,15 @@ const MessageRow = memo(function MessageRow(props: {
             {starred && <Star className="size-3 shrink-0 self-center fill-amber-400 text-amber-400" />}
           </div>
         )}
-        <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+        {editing ? (
+          <MessageEditor accountId={accountId} message={m} />
+        ) : (
+          <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+        )}
         {m.last_edit_timestamp !== undefined && <span className="text-[0.6875rem] text-muted-foreground/70">(edited)</span>}
         {m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />}
       </div>
-      {!m.local_echo && <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />}
+      {!m.local_echo && !editing && <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />}
     </div>
   )
 })

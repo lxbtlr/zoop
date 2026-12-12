@@ -1,10 +1,17 @@
 {
   description = "Zoop, an alternative Zulip client";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    crane.url = "github:ipetkov/crane";
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      crane,
+    }:
     let
       inherit (nixpkgs) lib;
 
@@ -31,11 +38,11 @@
     in
     {
       overlays.default = final: _prev: {
-        zoop = final.callPackage ./nix/package.nix { };
+        zoop = final.callPackage ./nix/package.nix { craneLib = crane.mkLib final; };
       };
 
       packages = forSystems linuxSystems (pkgs: {
-        zoop = pkgs.callPackage ./nix/package.nix { };
+        zoop = pkgs.callPackage ./nix/package.nix { craneLib = crane.mkLib pkgs; };
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.zoop;
       });
 

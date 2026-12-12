@@ -105,6 +105,23 @@ export function fetchApiKey(
   return request(realmUrl, 'POST', '/fetch_api_key', { username, password })
 }
 
+/** How long a temporary upload URL is reused. The server's default validity is 60 seconds. */
+const TEMPORARY_URL_REUSE_MS = 45_000
+
+/**
+ * The path id of an upload (`realm/xx/token/name.png`) from the path of its
+ * URL: the original (`/user_uploads/…`), a download (`/user_uploads/download/…`)
+ * or a thumbnail (`/user_uploads/thumbnail/…/840x560.webp`). The path stays
+ * URL-encoded.
+ */
+export function uploadPathId(pathname: string): string | null {
+  const rest = pathname.match(/^\/user_uploads\/(.+)$/)?.[1]
+  if (!rest) return null
+  if (rest.startsWith('thumbnail/')) return rest.slice('thumbnail/'.length).replace(/\/[^/]+$/, '')
+  if (rest.startsWith('download/')) return rest.slice('download/'.length)
+  return rest
+}
+
 /** The event queue and local id that let a send's event replace its local echo. */
 export type LocalEcho = { queueId: string; localId: string }
 
@@ -305,30 +322,49 @@ export class ZulipClient {
     return { url: (data.url ?? data.uri)!, filename: data.filename ?? file.name }
   }
 
-  /** Fetches a JSON file from the server, such as the emoji table. */
+  /** Fetches a public JSON file from the server, such as the emoji table. */
   async getJson<T>(url: string): Promise<T> {
-    const res = await platform.fetch(url, { headers: { Authorization: this.auth } })
+    // No credentials: the file is public, and an Authorization header makes a
+    // browser send a CORS preflight that static file servers may not answer.
+    const res = await platform.fetch(url)
     if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
     return (await res.json()) as T
   }
 
-  private readonly blobUrls = new Map<string, Promise<string>>()
+  private readonly uploadUrls = new Map<string, Promise<string>>()
 
   /**
-   * Loads an uploaded file (for example an image) with this account's
-   * credentials, and returns a blob URL for it. Results are cached.
+   * A URL that an <img> can load for an uploaded file. Results are cached.
+   *
+   * The desktop app fetches the file with this account's credentials and
+   * returns a blob URL. A browser cannot: the server sends uploads without
+   * CORS headers. There, the API gives a temporary URL that needs no
+   * credentials. It always names the original file, so a thumbnail shows as
+   * the original, scaled.
    */
   loadAuthenticated(url: string): Promise<string> {
-    let pending = this.blobUrls.get(url)
+    let pending = this.uploadUrls.get(url)
     if (!pending) {
-      pending = platform.fetch(url, { headers: { Authorization: this.auth } }).then(async (res) => {
-        if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
-        return URL.createObjectURL(await res.blob())
-      })
-      pending.catch(() => this.blobUrls.delete(url))
-      this.blobUrls.set(url, pending)
+      pending = platform.kind === 'web' ? this.temporaryUploadUrl(url) : this.uploadBlobUrl(url)
+      pending.catch(() => this.uploadUrls.delete(url))
+      this.uploadUrls.set(url, pending)
+      // Temporary URLs expire, by default after 60 seconds.
+      if (platform.kind === 'web') setTimeout(() => this.uploadUrls.delete(url), TEMPORARY_URL_REUSE_MS)
     }
     return pending
+  }
+
+  private async uploadBlobUrl(url: string): Promise<string> {
+    const res = await platform.fetch(url, { headers: { Authorization: this.auth } })
+    if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
+    return URL.createObjectURL(await res.blob())
+  }
+
+  private async temporaryUploadUrl(url: string): Promise<string> {
+    const pathId = uploadPathId(new URL(url).pathname)
+    if (!pathId) throw new ZulipError(`Not an upload: ${url}`, 'FETCH', 0)
+    const res = await this.call<{ url: string }>('GET', `/user_uploads/${pathId}`)
+    return this.resolveUrl(res.url)
   }
 
   addReaction(messageId: number, emoji: { name: string; code: string; type: ReactionType }): Promise<unknown> {

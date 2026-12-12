@@ -44,15 +44,17 @@ export function Strip({ account }: { account: Account }) {
         <ColumnCount accountId={account.id} view={view} />
         {view !== 'dm' && <LayoutSwitch className="ml-auto" />}
         {canCompose && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(view === 'dm' && 'ml-auto')}
+          // Same height and surface as the layout switch beside it.
+          <button
             onClick={() => setDraftOpen(account.id, true)}
+            className={cn(
+              'flex h-7 items-center gap-1.5 rounded-md bg-muted px-2.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground',
+              view === 'dm' && 'ml-auto',
+            )}
           >
-            <Plus />
+            <Plus className="size-3.5" />
             {streamId === null ? 'New message' : 'New topic'}
-          </Button>
+          </button>
         )}
       </header>
 
@@ -69,7 +71,7 @@ function LayoutSwitch({ className }: { className?: string }) {
     { value: 'focus' as const, label: 'Focus', icon: RectangleVertical },
   ]
   return (
-    <div role="radiogroup" aria-label="Layout" className={cn('flex gap-0.5 rounded-md bg-muted p-0.5', className)}>
+    <div role="radiogroup" aria-label="Layout" className={cn('flex h-7 gap-0.5 rounded-md bg-muted p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}

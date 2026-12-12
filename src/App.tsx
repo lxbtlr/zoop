@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ContextMenuHost } from '@/components/ContextMenuHost'
 import { DialogHost } from '@/components/dialogs/DialogHost'
 import { PanelHost } from '@/components/panels/PanelHost'
@@ -15,9 +15,13 @@ export default function App() {
   const hydrated = useApp((s) => s.hydrated)
   const addingAccount = useApp((s) => s.addingAccount)
   const account = useActiveAccount()
+  const [bootError, setBootError] = useState<string | null>(null)
 
   useEffect(() => {
-    boot().catch((err) => console.error('boot failed', err))
+    boot().catch((err) => {
+      console.error('boot failed', err)
+      setBootError(err instanceof Error ? err.message : String(err))
+    })
   }, [])
   useEffect(startBadge, [])
   useKeybinds()
@@ -25,8 +29,18 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={400}>
       {!hydrated ? (
-        <div data-tauri-drag-region className="h-full" />
-      ) : !account || addingAccount ? (
+        <div data-tauri-drag-region className="flex h-full items-center justify-center">
+          {bootError && (
+            <div className="max-w-md space-y-2 text-center">
+              <p className="font-medium">Zoop did not start.</p>
+              <p className="text-[12px] break-words text-muted-foreground">{bootError}</p>
+              <button onClick={() => window.location.reload()} className="text-[12px] text-muted-foreground underline hover:text-foreground">
+                Reload
+              </button>
+            </div>
+          )}
+        </div>
+      ) :  !account || addingAccount ? (
         <LoginView />
       ) : (
         <AppShell account={account} />

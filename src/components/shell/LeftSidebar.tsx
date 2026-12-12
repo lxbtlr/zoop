@@ -7,12 +7,13 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  Pin,
   Plus,
   Search,
   SmilePlus,
   Users,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,11 +27,13 @@ import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { ui } from '@/components/dialogs/ui'
-import { clientFor, openDm, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { clientFor, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { computeStrip, viewEntries } from '@/state/strip'
 import { dmKey } from '@/state/narrow'
 import {
   dmTitle,
   dmUnread,
+  emptyPrefs,
   setApp,
   streamUnread,
   streamView,
@@ -201,6 +204,7 @@ function ChannelList({ account, session }: { account: Account; session: Session 
             {unmuted.map((sub) => (
               <ChannelRow
                 key={sub.stream_id}
+                accountId={account.id}
                 sub={sub}
                 unread={streamUnread(session, sub.stream_id)}
                 active={activeView === streamView(sub.stream_id)}
@@ -340,6 +344,7 @@ function MutedChannels(props: {
         props.subs.map((sub) => (
           <ChannelRow
             key={sub.stream_id}
+            accountId={props.accountId}
             sub={sub}
             unread={0}
             active={props.activeView === streamView(sub.stream_id)}
@@ -387,31 +392,116 @@ function Section(props: {
   )
 }
 
+/** Height animation of the topic list, in ms. */
+const EXPAND_MS = 200
+
+/**
+ * A channel in the sidebar. The selected channel's highlight is a block that
+ * grows to hold the channel's topics, as if the row opens up.
+ */
 function ChannelRow(props: {
+  accountId: string
   sub: Subscription
   unread: number
   active: boolean
   onClick: () => void
 }) {
-  const { sub, unread } = props
+  const { sub, unread, active } = props
   const Icon = sub.invite_only ? Lock : Hash
   const showUnread = unread > 0 && !sub.is_muted
+
+  // The topic list stays rendered while it closes, so the close animates too.
+  const [rendered, setRendered] = useState(active)
+  if (active && !rendered) setRendered(true)
+  useEffect(() => {
+    if (active || !rendered) return
+    const t = setTimeout(() => setRendered(false), EXPAND_MS)
+    return () => clearTimeout(t)
+  }, [active, rendered])
+
   return (
-    <button
-      onClick={props.onClick}
-      data-ctx="channel"
-      data-stream-id={sub.stream_id}
-      className={cn(
-        'group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
-        props.active && 'bg-foreground/10 font-medium text-foreground',
-        showUnread && 'font-medium text-foreground',
-        sub.is_muted && 'opacity-50',
+    <div className={cn('rounded-md transition-colors', active && 'bg-foreground/10')} style={{ transitionDuration: `${EXPAND_MS}ms` }}>
+      <button
+        onClick={props.onClick}
+        data-ctx="channel"
+        data-stream-id={sub.stream_id}
+        className={cn(
+          'group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground',
+          !active && 'hover:bg-foreground/5',
+          active && 'font-medium text-foreground',
+          showUnread && 'font-medium text-foreground',
+          sub.is_muted && 'opacity-50',
+        )}
+      >
+        <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
+        <span className="truncate">{sub.name}</span>
+        {showUnread && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
+      </button>
+      <div
+        className={cn('grid transition-[grid-template-rows] ease-out', active ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
+        style={{ transitionDuration: `${EXPAND_MS}ms` }}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {rendered && <ChannelTopics accountId={props.accountId} streamId={sub.stream_id} />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const NO_PREFS = emptyPrefs()
+
+/** The topics of the selected channel: the columns of the strip, or all of them. */
+function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: number }) {
+  const view = streamView(streamId)
+  const session = useApp((s) => s.sessions[accountId])
+  const prefs = useApp((s) => s.columnPrefs[accountId]?.[view] ?? NO_PREFS)
+  const focusedKey = useApp((s) => s.focusedColumn[accountId])
+  const [showAll, setShowAll] = useState(false)
+
+  const strip = useMemo(() => computeStrip(session, view, prefs), [session, view, prefs])
+  const all = useMemo(() => viewEntries(session, view, prefs), [session, view, prefs])
+  const entries = showAll ? all : strip
+  const more = all.length - strip.length
+
+  const open = (key: string) => {
+    revealColumn(accountId, key)
+    requestAnimationFrame(() => focusColumnComposer(key))
+  }
+
+  if (!session?.topics[streamId]) {
+    return <div className="h-6 pl-8 text-[12px] leading-6 text-muted-foreground/70">Loading…</div>
+  }
+
+  return (
+    <div className="space-y-px pb-1">
+      {entries.map((e) => (
+        <button
+          key={e.key}
+          onClick={() => open(e.key)}
+          data-ctx="column"
+          data-column-key={e.key}
+          className={cn(
+            'flex h-6 w-full items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[12.5px] text-muted-foreground transition-colors hover:text-foreground',
+            e.key === focusedKey && 'text-foreground',
+            e.unread > 0 && 'font-medium text-foreground',
+          )}
+        >
+          {e.key === focusedKey && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
+          {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
+          <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
+          {e.unread > 0 && <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">{e.unread}</span>}
+        </button>
+      ))}
+      {more > 0 && (
+        <button
+          onClick={() => setShowAll(!showAll)}
+          className="flex h-6 w-full items-center rounded-md pr-2 pl-8 text-left text-[12px] text-muted-foreground/70 hover:text-foreground"
+        >
+          {showAll ? 'Show fewer' : `Show all ${all.length}`}
+        </button>
       )}
-    >
-      <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
-      <span className="truncate">{sub.name}</span>
-      {showUnread && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
-    </button>
+    </div>
   )
 }
 

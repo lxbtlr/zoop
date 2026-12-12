@@ -34,7 +34,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
       </div>
 
       <ChromeButton
-        label="Toggle details"
+        label="Toggle people"
         shortcut={`${modKey}⇧\\`}
         active={rightOpen}
         onClick={() => setApp((s) => void (s.rightSidebarOpen = !s.rightSidebarOpen))}

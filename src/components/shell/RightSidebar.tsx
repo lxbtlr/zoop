@@ -1,17 +1,12 @@
-import { ChevronDown, ChevronsLeft, EyeOff, Pin } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { focusColumnComposer } from '@/lib/column-focus'
-import { sanitizeServerHtml } from '@/lib/html'
-import { openExternalLink } from '@/lib/links'
-import { viewMeta } from '@/lib/view-meta'
 import { cn } from '@/lib/utils'
-import { ensureSubscribers, openDm, revealColumn } from '@/state/actions'
+import { ensureSubscribers, openDm } from '@/state/actions'
 import { peopleGroups, type PeopleGroup } from '@/state/people'
-import { computeStrip, viewEntries } from '@/state/strip'
 import {
   emptyPrefs,
   presenceOf,
-  setApp,
   useApp,
   viewStreamId,
   type Account,
@@ -23,37 +18,17 @@ import { PresenceDot, StatusEmoji } from './Presence'
 
 const NO_PREFS = emptyPrefs()
 
-/** People of the conversation, channel and organization, or the view's topics. */
+/** The people of the conversation, the channel and the organization. */
 export function RightSidebar({ account }: { account: Account }) {
   const view = useApp((s) => s.activeView[account.id] ?? null)
   const session = useApp((s) => s.sessions[account.id])
-  const tab = useApp((s) => s.rightSidebarTab)
-  const setTab = (t: 'people' | 'topics') => setApp((s) => void (s.rightSidebarTab = t))
 
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-3 pr-2 pb-2 pl-1">
-      <div role="tablist" aria-label="Sidebar" className="flex gap-0.5 rounded-md bg-muted p-0.5">
-        {(['people', 'topics'] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cn(
-              'h-6 flex-1 rounded text-[12px] text-muted-foreground transition-colors hover:text-foreground',
-              tab === t && 'bg-background text-foreground shadow-sm',
-            )}
-          >
-            {t === 'people' ? 'People' : viewStreamId(view) === null ? 'Conversations' : 'Topics'}
-          </button>
-        ))}
-      </div>
       {!session || !view ? (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">Nothing selected</div>
-      ) : tab === 'people' ? (
-        <PeoplePanel account={account} session={session} view={view} />
       ) : (
-        <TopicsPanel account={account} session={session} view={view} />
+        <PeoplePanel account={account} session={session} view={view} />
       )}
     </aside>
   )
@@ -175,76 +150,5 @@ function PersonRow(props: { account: Account; session: Session; userId: number }
       </span>
       <StatusEmoji accountId={account.id} userId={userId} />
     </button>
-  )
-}
-
-// --- Topics ----------------------------------------------------------------------
-
-/** The view's description, and every column it can show. */
-function TopicsPanel(props: { account: Account; session: Session; view: ViewKey }) {
-  const { account, session, view } = props
-  const prefs = useApp((s) => s.columnPrefs[account.id]?.[view] ?? NO_PREFS)
-  const focusedKey = useApp((s) => s.focusedColumn[account.id])
-  const streamId = viewStreamId(view)
-  const sub = streamId === null ? undefined : session.subscriptions[streamId]
-
-  const rows = useMemo(() => {
-    const inStrip = new Set(computeStrip(session, view, prefs).map((e) => e.key))
-    const hidden = new Set(prefs.hidden)
-    return viewEntries(session, view, prefs).map((e) => ({
-      ...e,
-      state: hidden.has(e.key) ? ('hidden' as const) : inStrip.has(e.key) ? ('shown' as const) : ('off' as const),
-    }))
-  }, [session, view, prefs])
-
-  const rendered = sub?.rendered_description
-  const description = useMemo(
-    () => (rendered ? sanitizeServerHtml(rendered, account.realmUrl) : null),
-    [rendered, account.realmUrl],
-  )
-
-  const meta = viewMeta(view, session)
-  const open = (key: string) => {
-    revealColumn(account.id, key)
-    requestAnimationFrame(() => focusColumnComposer(key))
-  }
-
-  return (
-    <div className="-mr-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-      <div className="space-y-2 px-2">
-        <div className="flex items-center gap-2 font-medium">
-          <meta.icon className="size-4" style={{ color: meta.color }} strokeWidth={2.25} />
-          <span className="truncate">{meta.title}</span>
-        </div>
-        {description && (
-          <div
-            className="zulip-content text-muted-foreground"
-            onClick={openExternalLink}
-            dangerouslySetInnerHTML={{ __html: description }}
-          />
-        )}
-      </div>
-
-      <div className="space-y-px">
-        {rows.map((r) => (
-          <button
-            key={r.key}
-            onClick={() => open(r.key)}
-            className={cn(
-              'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
-              r.key === focusedKey && 'bg-foreground/10 font-medium text-foreground',
-              r.state !== 'shown' && 'text-muted-foreground/60',
-              r.unread > 0 && 'font-medium text-foreground',
-            )}
-          >
-            {r.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
-            {r.collapsed && <ChevronsLeft className="size-3 shrink-0" />}
-            {r.state === 'hidden' && <EyeOff className="size-3 shrink-0" />}
-            <span className={cn('truncate', r.title === '' && 'italic')}>{r.title || 'general chat'}</span>
-            {r.unread > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{r.unread}</span>}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }

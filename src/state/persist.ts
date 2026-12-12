@@ -13,7 +13,6 @@ type Persisted = {
   leftSidebarOpen: boolean
   rightSidebarOpen: boolean
   layout?: 'columns' | 'focus'
-  rightSidebarTab?: 'people' | 'topics'
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -88,7 +87,6 @@ export function startPersisting(): () => void {
       leftSidebarOpen: s.leftSidebarOpen,
       rightSidebarOpen: s.rightSidebarOpen,
       layout: s.layout,
-      rightSidebarTab: s.rightSidebarTab,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

@@ -151,8 +151,6 @@ export type AppState = {
   rightSidebarOpen: boolean
   /** Columns: all columns side by side. Focus: one conversation, full width. */
   layout: 'columns' | 'focus'
-  /** What the right sidebar shows. */
-  rightSidebarTab: 'people' | 'topics'
   /** True while the add-organization flow shows over the signed-in app. */
   addingAccount: boolean
   paletteOpen: boolean
@@ -222,7 +220,6 @@ export const useApp = create<AppState>()(
     leftSidebarOpen: true,
     rightSidebarOpen: false,
     layout: 'columns',
-    rightSidebarTab: 'people',
     addingAccount: false,
     paletteOpen: false,
   })),

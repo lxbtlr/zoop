@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/plugin-http'
+import { platform } from '@/platform'
 import type {
   Message,
   PresenceTimes,
@@ -75,7 +75,7 @@ async function request<T>(
 
   let res: Response
   try {
-    res = await fetch(url, init)
+    res = await platform.fetch(url, init)
   } catch (err) {
     if (opts.signal?.aborted) throw err
     throw new ZulipError(`Cannot reach ${realmUrl}: ${String(err)}`, 'NETWORK', 0)
@@ -291,7 +291,7 @@ export class ZulipClient {
     let res: Response
     try {
       // The browser sets the multipart Content-Type with its boundary.
-      res = await fetch(`${this.realmUrl}/api/v1/user_uploads`, {
+      res = await platform.fetch(`${this.realmUrl}/api/v1/user_uploads`, {
         method: 'POST',
         headers: { Authorization: this.auth },
         body,
@@ -307,7 +307,7 @@ export class ZulipClient {
 
   /** Fetches a JSON file from the server, such as the emoji table. */
   async getJson<T>(url: string): Promise<T> {
-    const res = await fetch(url, { headers: { Authorization: this.auth } })
+    const res = await platform.fetch(url, { headers: { Authorization: this.auth } })
     if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
     return (await res.json()) as T
   }
@@ -321,7 +321,7 @@ export class ZulipClient {
   loadAuthenticated(url: string): Promise<string> {
     let pending = this.blobUrls.get(url)
     if (!pending) {
-      pending = fetch(url, { headers: { Authorization: this.auth } }).then(async (res) => {
+      pending = platform.fetch(url, { headers: { Authorization: this.auth } }).then(async (res) => {
         if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
         return URL.createObjectURL(await res.blob())
       })

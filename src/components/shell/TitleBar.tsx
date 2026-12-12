@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { isMac, modKey } from '@/lib/platform'
+import { platform } from '@/platform'
 import { setApp, useApp } from '@/state/store'
 
-/** Width that the macOS traffic lights occupy, from the left window edge. */
-const TRAFFIC_LIGHT_INSET = 88
+/** Width that the macOS traffic lights occupy, from the left window edge. Browsers have none. */
+const TRAFFIC_LIGHT_INSET = isMac && platform.kind === 'desktop' ? 88 : 8
 
 export function TitleBar({ children }: { children?: ReactNode }) {
   const leftOpen = useApp((s) => s.leftSidebarOpen)
@@ -18,7 +19,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
       // `deep`: the whole subtree drags the window, except buttons and other controls.
       data-tauri-drag-region="deep"
       className="flex h-11 shrink-0 items-center gap-1 pr-2"
-      style={{ paddingLeft: isMac ? TRAFFIC_LIGHT_INSET : 8 }}
+      style={{ paddingLeft: TRAFFIC_LIGHT_INSET }}
     >
       <ChromeButton
         label="Toggle sidebar"

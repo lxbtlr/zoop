@@ -1,4 +1,4 @@
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { platform } from '@/platform'
 import {
   AtSign,
   Bell,
@@ -357,7 +357,7 @@ const channelActions = [
     icon: ExternalLink,
     run: (t) => {
       const realmUrl = useApp.getState().accounts.find((a) => a.id === t.accountId)?.realmUrl
-      if (realmUrl) void openUrl(`${realmUrl}/#narrow/channel/${t.streamId}`)
+      if (realmUrl) platform.openUrl(`${realmUrl}/#narrow/channel/${t.streamId}`)
     },
   }),
 ]
@@ -410,7 +410,7 @@ const userActions = [
 // --- Link and selection ------------------------------------------------------------
 
 const linkActions = [
-  defineAction({ id: 'link.open', kind: 'link', label: 'Open link', icon: ExternalLink, run: (t) => openUrl(t.href) }),
+  defineAction({ id: 'link.open', kind: 'link', label: 'Open link', icon: ExternalLink, run: (t) => platform.openUrl(t.href) }),
   defineAction({ id: 'link.copy', kind: 'link', label: 'Copy link', icon: Link, run: (t) => copy(t.href, 'link') }),
 ]
 

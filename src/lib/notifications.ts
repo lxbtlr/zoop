@@ -1,21 +1,7 @@
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
+import { platform } from '@/platform'
 import { convKeyOfMessage, dmKey, dmParticipants, topicKey } from '@/state/narrow'
 import { dmTitle, isCrossView, streamView, topicPolicy, useApp, type Session } from '@/state/store'
 import type { Message } from '@/zulip/types'
-
-/** The macOS system sound for notifications. */
-const SOUND = 'Ping'
-
-let permission: Promise<boolean> | null = null
-
-/** Asks for notification permission once per app run. */
-function allowed(): Promise<boolean> {
-  permission ??= isPermissionGranted()
-    .then(async (granted) => granted || (await requestPermission()) === 'granted')
-    .catch(() => false)
-  return permission
-}
 
 type Decision = { desktop: boolean; sound: boolean }
 
@@ -76,7 +62,6 @@ export async function notifyForMessage(accountId: string, m: Message): Promise<v
   const { desktop, sound } = decide(session, m)
   // A sound comes only with a notification; the plugin plays it with the banner.
   if (!desktop) return
-  if (!(await allowed())) return
 
   const account = state.accounts.find((a) => a.id === accountId)
   const multipleAccounts = state.accounts.length > 1
@@ -91,11 +76,11 @@ export async function notifyForMessage(accountId: string, m: Message): Promise<v
   const body =
     m.type === 'private' && !session.settings.pm_content_in_desktop_notifications ? 'New direct message' : plainText(m.content)
 
-  sendNotification({
+  await platform.notify({
     // With several organizations, the title says which one.
     title: multipleAccounts && account ? `${title} · ${account.realmName}` : title,
     body: body.slice(0, 300),
-    ...(sound ? { sound: SOUND } : {}),
+    sound,
   })
 }
 
@@ -120,7 +105,7 @@ function badgeCount(session: Session): number {
   return count
 }
 
-/** Keeps the dock badge at the unread count of all accounts. */
+/** Keeps the dock badge, or the tab title, at the unread count of all accounts. */
 export function startBadge(): () => void {
   let last = -1
   let scheduled = false
@@ -130,9 +115,7 @@ export function startBadge(): () => void {
     const total = sessions.reduce((n, s) => n + badgeCount(s), 0)
     if (total === last) return
     last = total
-    void getCurrentWindow()
-      .setBadgeCount(total > 0 ? total : undefined)
-      .catch(() => {})
+    platform.setBadge(total)
   }
   return useApp.subscribe((s, prev) => {
     if (s.sessions === prev.sessions || scheduled) return

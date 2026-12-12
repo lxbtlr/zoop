@@ -23,6 +23,9 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
+      "@/platform": [
+        "./src/platform/tauri.ts"
+      ],
       "@/*": [
         "./src/*"
       ]

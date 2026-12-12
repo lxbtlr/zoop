@@ -1,5 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
-import { load, type Store } from '@tauri-apps/plugin-store'
+import { platform } from '@/platform'
 import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type ViewKey } from './store'
 
 /** The part of AppState that survives a restart. API keys are not here. */
@@ -17,12 +16,12 @@ type Persisted = {
 
 type Saved = Record<string, unknown> & { version?: number }
 
-const KEY = 'state'
-let store: Store | null = null
+let loaded = false
 
 export async function loadPersisted(): Promise<Partial<Persisted>> {
-  store = await load('zoop.json', { autoSave: 300, defaults: {} })
-  return migrate(await store.get<Saved>(KEY))
+  const data = (await platform.storage.load()) as Saved | undefined
+  loaded = true
+  return migrate(data)
 }
 
 function migrate(data: Saved | undefined): Partial<Persisted> {
@@ -76,7 +75,7 @@ function withoutSearchViews(prefs: Persisted['columnPrefs']): Persisted['columnP
 export function startPersisting(): () => void {
   let last: Persisted | null = null
   return useApp.subscribe((s) => {
-    if (!s.hydrated || !store) return
+    if (!s.hydrated || !loaded) return
     const data: Persisted = {
       version: 3,
       accounts: s.accounts,
@@ -93,15 +92,11 @@ export function startPersisting(): () => void {
       !last || (Object.keys(data) as (keyof Persisted)[]).some((k) => data[k] !== last![k])
     if (!changed) return
     last = data
-    void store.set(KEY, data)
+    platform.storage.save(data)
   })
 }
 
-export const secrets = {
-  set: (account: string, secret: string) => invoke<void>('secret_set', { account, secret }),
-  get: (account: string) => invoke<string | null>('secret_get', { account }),
-  delete: (account: string) => invoke<void>('secret_delete', { account }),
-}
+export const secrets = platform.secrets
 
 // This module holds live state (connections, the store, the store file).
 // A hot swap would leave that state split between two module copies, so a

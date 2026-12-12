@@ -126,23 +126,39 @@ export class ZulipClient {
     return this.call('GET', '/users/me')
   }
 
-  register(): Promise<RegisterResponse> {
+  /** Registers an event queue. `featureLevel` gates newer event types. */
+  register(featureLevel: number): Promise<RegisterResponse> {
+    const fetchTypes = [
+      'realm',
+      'realm_user',
+      'realm_emoji',
+      'subscription',
+      'message',
+      'update_message_flags',
+      'recent_private_conversations',
+    ]
+    const eventTypes = [
+      'message',
+      'update_message',
+      'delete_message',
+      'update_message_flags',
+      'subscription',
+      'stream',
+      'realm_user',
+      'realm',
+      'realm_emoji',
+    ]
+    if (featureLevel >= 389) {
+      fetchTypes.push('channel_folders')
+      eventTypes.push('channel_folder')
+    }
     return this.call('POST', '/register', {
       apply_markdown: true,
       client_gravatar: false,
       slim_presence: true,
       include_subscribers: false,
-      fetch_event_types: ['realm', 'realm_user', 'subscription', 'message', 'update_message_flags'],
-      event_types: [
-        'message',
-        'update_message',
-        'delete_message',
-        'update_message_flags',
-        'subscription',
-        'stream',
-        'realm_user',
-        'realm',
-      ],
+      fetch_event_types: fetchTypes,
+      event_types: eventTypes,
       client_capabilities: {
         notification_settings_null: true,
         bulk_message_deletion: true,
@@ -182,6 +198,55 @@ export class ZulipClient {
 
   sendStreamMessage(streamId: number, topic: string, content: string): Promise<{ id: number }> {
     return this.call('POST', '/messages', { type: 'stream', to: streamId, topic, content })
+  }
+
+  /** Sends a direct message. `direct` replaced `private` at feature level 174. */
+  sendDirectMessage(userIds: number[], content: string, featureLevel: number): Promise<{ id: number }> {
+    return this.call('POST', '/messages', {
+      type: featureLevel >= 174 ? 'direct' : 'private',
+      to: userIds,
+      content,
+    })
+  }
+
+  /** Uploads a file. Returns its server URL (relative) and stored file name. */
+  async uploadFile(file: File): Promise<{ url: string; filename: string }> {
+    const body = new FormData()
+    body.append('file', file, file.name)
+    let res: Response
+    try {
+      // The browser sets the multipart Content-Type with its boundary.
+      res = await fetch(`${this.realmUrl}/api/v1/user_uploads`, {
+        method: 'POST',
+        headers: { Authorization: this.auth },
+        body,
+      })
+    } catch (err) {
+      throw new ZulipError(`Upload failed: ${String(err)}`, 'NETWORK', 0)
+    }
+    const data = (await res.json().catch(() => ({}))) as { result?: string; msg?: string; url?: string; uri?: string; filename?: string }
+    if (!res.ok || data.result !== 'success') throw new ZulipError(data.msg ?? `HTTP ${res.status}`, 'UPLOAD', res.status)
+    // `uri` is the name of `url` before feature level 272.
+    return { url: (data.url ?? data.uri)!, filename: data.filename ?? file.name }
+  }
+
+  private readonly blobUrls = new Map<string, Promise<string>>()
+
+  /**
+   * Loads an uploaded file (for example an image) with this account's
+   * credentials, and returns a blob URL for it. Results are cached.
+   */
+  loadAuthenticated(url: string): Promise<string> {
+    let pending = this.blobUrls.get(url)
+    if (!pending) {
+      pending = fetch(url, { headers: { Authorization: this.auth } }).then(async (res) => {
+        if (!res.ok) throw new ZulipError(`HTTP ${res.status}`, 'FETCH', res.status)
+        return URL.createObjectURL(await res.blob())
+      })
+      pending.catch(() => this.blobUrls.delete(url))
+      this.blobUrls.set(url, pending)
+    }
+    return pending
   }
 
   markRead(messageIds: number[]): Promise<unknown> {

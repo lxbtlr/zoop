@@ -1,15 +1,36 @@
-import type { Message, RegisterResponse, Subscription, User, ZulipEvent } from '@/zulip/types'
-import { matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
+import type { ChannelFolder, Message, RealmEmoji, RegisterResponse, Subscription, User, ZulipEvent } from '@/zulip/types'
+import { dmKey, dmParticipants, matchesNarrow, mergeIds, parseNarrowKey, topicKey } from './narrow'
 import { emptySession, type Session } from './store'
 
 /** Builds a fresh session from a /register snapshot. Cached narrows are dropped. */
-export function sessionFromSnapshot(snap: RegisterResponse): Session {
+export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number): Session {
   const s = emptySession()
   s.status = 'live'
+  s.userId = snap.user_id
+  s.featureLevel = featureLevel
   for (const u of snap.realm_users) s.users[u.user_id] = u
+  for (const u of snap.cross_realm_bots ?? []) s.users[u.user_id] = u
   for (const sub of snap.subscriptions) s.subscriptions[sub.stream_id] = sub
+  s.folders = snap.channel_folders ?? []
+  s.realmEmoji = snap.realm_emoji ?? {}
+
   for (const entry of snap.unread_msgs.streams) {
     for (const id of entry.unread_message_ids) addUnreadId(s, entry.stream_id, entry.topic, id)
+  }
+  for (const pm of snap.unread_msgs.pms ?? []) {
+    // `sender_id` is the name of `other_user_id` before feature level 119.
+    const other = pm.other_user_id ?? pm.sender_id
+    if (other === undefined) continue
+    const key = dmKey(other === s.userId ? [] : [other])
+    for (const id of pm.unread_message_ids) addUnreadDm(s, key, id)
+  }
+  for (const group of snap.unread_msgs.huddles ?? []) {
+    const others = group.user_ids_string.split(',').map(Number).filter((id) => id !== s.userId)
+    for (const id of group.unread_message_ids) addUnreadDm(s, dmKey(others), id)
+  }
+  for (const conv of snap.recent_private_conversations ?? []) {
+    const userIds = conv.user_ids.filter((id) => id !== s.userId)
+    s.dms[dmKey(userIds)] = { userIds: [...userIds].sort((a, b) => a - b), maxId: conv.max_message_id }
   }
   return s
 }
@@ -20,7 +41,12 @@ function addUnreadId(s: Session, streamId: number, topic: string, id: number) {
   if (!list.includes(id)) list.push(id)
 }
 
-/** Removes ids from the unread index. Returns the removed ids with their location. */
+function addUnreadDm(s: Session, key: string, id: number) {
+  const list = (s.unreadDm[key] ??= [])
+  if (!list.includes(id)) list.push(id)
+}
+
+/** Removes ids from the stream and DM unread indexes. Returns the removed stream entries. */
 function takeUnread(s: Session, ids: Set<number>): { id: number; streamId: number }[] {
   const taken: { id: number; streamId: number }[] = []
   for (const [streamId, byTopic] of Object.entries(s.unread)) {
@@ -31,6 +57,12 @@ function takeUnread(s: Session, ids: Set<number>): { id: number; streamId: numbe
       if (rest.length) byTopic[key] = rest
       else delete byTopic[key]
     }
+  }
+  for (const [key, list] of Object.entries(s.unreadDm)) {
+    if (!list.some((id) => ids.has(id))) continue
+    const rest = list.filter((id) => !ids.has(id))
+    if (rest.length) s.unreadDm[key] = rest
+    else delete s.unreadDm[key]
   }
   return taken
 }
@@ -61,7 +93,7 @@ function refilterNarrows(s: Session) {
     const spec = parseNarrowKey(key)
     narrow.ids = narrow.ids.filter((id) => {
       const m = s.messages[id]
-      return m !== undefined && matchesNarrow(m, spec)
+      return m !== undefined && matchesNarrow(m, spec, s.userId)
     })
   }
 }
@@ -73,7 +105,7 @@ function insertMessage(s: Session, m: Message) {
     // A narrow that is not loaded through the newest message gets this
     // message when it loads that far.
     if (!narrow.foundNewest) continue
-    if (matchesNarrow(m, parseNarrowKey(key))) narrow.ids = mergeIds(narrow.ids, [m.id])
+    if (matchesNarrow(m, parseNarrowKey(key), s.userId)) narrow.ids = mergeIds(narrow.ids, [m.id])
   }
 }
 
@@ -83,9 +115,16 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
     case 'message': {
       const m = { ...(e.message as Message), flags: (e.flags as string[]) ?? [] }
       insertMessage(s, m)
+      const unread = !m.flags.includes('read')
       if (m.type === 'stream' && m.stream_id !== undefined) {
         touchTopic(s, m.stream_id, m.subject, m.id)
-        if (!m.flags.includes('read')) addUnreadId(s, m.stream_id, m.subject, m.id)
+        if (unread) addUnreadId(s, m.stream_id, m.subject, m.id)
+      } else if (m.type === 'private') {
+        const userIds = dmParticipants(m, s.userId)
+        const key = dmKey(userIds)
+        const conv = (s.dms[key] ??= { userIds, maxId: 0 })
+        conv.maxId = Math.max(conv.maxId, m.id)
+        if (unread) addUnreadDm(s, key, m.id)
       }
       break
     }
@@ -141,13 +180,16 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
         }
         takeUnread(s, new Set(ids))
       } else if (e.op === 'remove') {
-        const details = (e.message_details ?? {}) as Record<string, { type: string; stream_id?: number; topic?: string }>
+        type Detail = { type: string; stream_id?: number; topic?: string; user_ids?: number[] }
+        const details = (e.message_details ?? {}) as Record<string, Detail>
         for (const id of ids) {
           const m = s.messages[id]
           if (m) m.flags = m.flags.filter((f) => f !== 'read')
           const d = details[String(id)]
           if (d?.type === 'stream' && d.stream_id !== undefined && d.topic !== undefined) {
             addUnreadId(s, d.stream_id, d.topic, id)
+          } else if (d?.type === 'private' && d.user_ids) {
+            addUnreadDm(s, dmKey(d.user_ids.filter((u) => u !== s.userId)), id)
           }
         }
       }
@@ -176,6 +218,26 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       } else if (e.op === 'delete') {
         for (const st of e.streams as { stream_id: number }[]) delete s.subscriptions[st.stream_id]
       }
+      break
+    }
+
+    case 'channel_folder': {
+      if (e.op === 'add') {
+        // The folder object is nested or flat; the docs do not say which.
+        const folder = (e.channel_folder ?? e) as ChannelFolder
+        if (!s.folders.some((f) => f.id === folder.id)) s.folders.push(folder)
+      } else if (e.op === 'update') {
+        const folder = s.folders.find((f) => f.id === e.channel_folder_id)
+        if (folder) Object.assign(folder, e.data as Partial<ChannelFolder>)
+      } else if (e.op === 'reorder') {
+        const order = e.order as number[]
+        for (const f of s.folders) f.order = order.indexOf(f.id)
+      }
+      break
+    }
+
+    case 'realm_emoji': {
+      if (e.op === 'update') s.realmEmoji = e.realm_emoji as Record<string, RealmEmoji>
       break
     }
 

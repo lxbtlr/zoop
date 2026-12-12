@@ -38,11 +38,28 @@ export type Stream = {
   is_web_public?: boolean
 }
 
+export type ChannelFolder = {
+  id: number
+  name: string
+  /** Display order, lower first. Absent before feature level 414. */
+  order?: number
+  is_archived: boolean
+}
+
+export type RealmEmoji = {
+  id: string
+  name: string
+  source_url: string
+  deactivated: boolean
+}
+
 export type Subscription = Stream & {
   color: string
   pin_to_top: boolean
   is_muted: boolean
   in_home_view?: boolean
+  /** Channel folder, from feature level 389. */
+  folder_id?: number | null
 }
 
 export type Message = {
@@ -79,16 +96,25 @@ export type RegisterResponse = {
   email: string
   full_name: string
   realm_users: User[]
+  /** System bots shared by all realms, such as Notification Bot. */
+  cross_realm_bots?: User[]
   subscriptions: Subscription[]
   unread_msgs: {
     streams: UnreadStreamEntry[]
+    pms: { other_user_id?: number; sender_id?: number; unread_message_ids: number[] }[]
+    huddles: { user_ids_string: string; unread_message_ids: number[] }[]
   }
+  /** Recent DM conversations. `user_ids` excludes the current user. */
+  recent_private_conversations?: { user_ids: number[]; max_message_id: number }[]
+  channel_folders?: ChannelFolder[]
+  realm_emoji?: Record<string, RealmEmoji>
+  max_file_upload_size_mib?: number
   max_message_id: number
 }
 
 export type ZulipEvent = { id: number; type: string; op?: string; [key: string]: unknown }
 
-export type Narrow = { operator: string; operand: string | number; negated?: boolean }[]
+export type Narrow = { operator: string; operand: string | number | number[]; negated?: boolean }[]
 
 export type GetMessagesResponse = {
   messages: Message[]

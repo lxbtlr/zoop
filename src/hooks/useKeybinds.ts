@@ -1,16 +1,23 @@
 import { useEffect } from 'react'
 import { focusColumnComposer, getDisplayedOrder } from '@/lib/column-focus'
 import { hasMod } from '@/lib/platform'
-import { focusTopic, moveStreamSelection, pinTopic, reorderPinned, switchAccount } from '@/state/actions'
+import {
+  focusColumn,
+  moveViewSelection,
+  pinColumn,
+  setCollapsed,
+  setPinnedOrder,
+  switchAccount,
+} from '@/state/actions'
 import { setApp, useApp } from '@/state/store'
-import { sortSubscriptions } from '@/state/subscriptions'
+import { viewOrder } from '@/state/subscriptions'
 
 /**
  * App-wide shortcuts:
- * - Mod+←/→        focus the previous or next topic column
+ * - Mod+←/→        focus the previous or next column
  * - Mod+Shift+←/→  move the focused column (pins it if it is not pinned)
- * - Mod+Alt+↑/↓    previous or next channel
- * - Mod+E          topic overview
+ * - Mod+.          collapse the focused column
+ * - Mod+Alt+↑/↓    previous or next channel (Direct messages come first)
  * - Mod+K          go to a channel
  * - Mod+1…9        switch organization
  * - Mod+\          toggle the left sidebar
@@ -26,17 +33,12 @@ export function useKeybinds(): void {
       if (e.altKey) {
         if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && accountId) {
           e.preventDefault()
-          const subs = sortSubscriptions(state.sessions[accountId]?.subscriptions ?? {})
-          moveStreamSelection(
-            accountId,
-            subs.map((s) => s.stream_id),
-            e.key === 'ArrowUp' ? -1 : 1,
-          )
+          moveViewSelection(accountId, viewOrder(state.sessions[accountId]), e.key === 'ArrowUp' ? -1 : 1)
         }
         return
       }
 
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && accountId && !state.overviewOpen) {
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && accountId) {
         e.preventDefault()
         const delta = e.key === 'ArrowLeft' ? -1 : 1
         if (e.shiftKey) moveFocusedColumn(accountId, delta)
@@ -44,9 +46,13 @@ export function useKeybinds(): void {
         return
       }
 
-      if (e.code === 'KeyE' && !e.shiftKey) {
-        e.preventDefault()
-        setApp((s) => void (s.overviewOpen = !s.overviewOpen))
+      if (e.code === 'Period' && !e.shiftKey && accountId) {
+        const key = state.focusedColumn[accountId]
+        if (key && getDisplayedOrder().includes(key)) {
+          e.preventDefault()
+          moveColumnFocus(accountId, 1)
+          setCollapsed(accountId, key, true)
+        }
         return
       }
 
@@ -83,30 +89,30 @@ export function useKeybinds(): void {
 function moveColumnFocus(accountId: string, delta: number): void {
   const order = getDisplayedOrder()
   if (order.length === 0) return
-  const current = order.indexOf(useApp.getState().focusedTopic[accountId] ?? '')
+  const current = order.indexOf(useApp.getState().focusedColumn[accountId] ?? '')
   const next = current < 0 ? 0 : Math.max(0, Math.min(order.length - 1, current + delta))
-  focusTopic(accountId, order[next])
+  focusColumn(accountId, order[next])
   focusColumnComposer(order[next])
 }
 
 /** Moves the focused column among the pinned columns. An unpinned column gets pinned last. */
 function moveFocusedColumn(accountId: string, delta: number): void {
   const state = useApp.getState()
-  const key = state.focusedTopic[accountId]
-  const streamId = state.activeStream[accountId]
-  if (!key || streamId == null) return
-  const pinned = state.topicPrefs[accountId]?.[streamId]?.pinned ?? []
+  const key = state.focusedColumn[accountId]
+  const view = state.activeView[accountId]
+  if (!key || !view) return
+  const pinned = state.columnPrefs[accountId]?.[view]?.pinned ?? []
   const from = pinned.indexOf(key)
 
   if (from < 0) {
-    if (delta < 0) pinTopic(accountId, key)
+    if (delta < 0) pinColumn(accountId, key)
   } else {
     const to = from + delta
     if (to < 0 || to >= pinned.length) return
     const next = [...pinned]
     next.splice(from, 1)
     next.splice(to, 0, key)
-    reorderPinned(accountId, next)
+    setPinnedOrder(accountId, next)
   }
   requestAnimationFrame(() => focusColumnComposer(key))
 }

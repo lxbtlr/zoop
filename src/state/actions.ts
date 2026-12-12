@@ -1,9 +1,19 @@
-import { ZulipClient } from '@/zulip/client'
+import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
 import { applyEvent, sessionFromSnapshot } from './events'
-import { matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
+import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
-import { emptyPrefs, emptySession, setApp, useApp, type Account, type AppState, type TopicPrefs } from './store'
+import {
+  emptyPrefs,
+  emptySession,
+  setApp,
+  streamView,
+  useApp,
+  type Account,
+  type AppState,
+  type ColumnPrefs,
+  type ViewKey,
+} from './store'
 
 const PAGE_SIZE = 50
 
@@ -27,8 +37,9 @@ export async function boot(): Promise<void> {
   setApp((s) => {
     s.accounts = saved.accounts ?? []
     s.activeAccountId = saved.activeAccountId ?? s.accounts[0]?.id ?? null
-    s.activeStream = saved.activeStream ?? {}
-    s.topicPrefs = saved.topicPrefs ?? {}
+    s.activeView = saved.activeView ?? {}
+    s.columnPrefs = saved.columnPrefs ?? {}
+    s.collapsedSections = saved.collapsedSections ?? {}
     s.leftSidebarOpen = saved.leftSidebarOpen ?? true
     s.rightSidebarOpen = saved.rightSidebarOpen ?? false
     s.hydrated = true
@@ -38,7 +49,7 @@ export async function boot(): Promise<void> {
   await Promise.all(
     useApp.getState().accounts.map(async (account) => {
       const apiKey = await secrets.get(account.id).catch(() => null)
-      if (apiKey) connect(account, apiKey)
+      if (apiKey) void connect(account, apiKey)
       else
         setApp((s) => {
           s.sessions[account.id] = { ...emptySession(), status: 'signed-out', error: 'No saved credentials.' }
@@ -49,7 +60,7 @@ export async function boot(): Promise<void> {
 
 // --- Connections ---------------------------------------------------------------
 
-function connect(account: Account, apiKey: string): void {
+async function connect(account: Account, apiKey: string): Promise<void> {
   connections.get(account.id)?.queue.stop()
   const client = new ZulipClient({ realmUrl: account.realmUrl, email: account.email, apiKey })
 
@@ -57,16 +68,21 @@ function connect(account: Account, apiKey: string): void {
     s.sessions[account.id] = emptySession()
   })
 
-  const queue = new EventQueue(client, {
+  // The feature level decides which event types the server knows.
+  const featureLevel = await getServerSettings(account.realmUrl)
+    .then((settings) => settings.zulip_feature_level)
+    .catch(() => 0)
+
+  const queue = new EventQueue(client, featureLevel, {
     onRegister: (snap) => {
       setApp((s) => {
-        s.sessions[account.id] = sessionFromSnapshot(snap)
+        s.sessions[account.id] = sessionFromSnapshot(snap, featureLevel)
         const acct = s.accounts.find((a) => a.id === account.id)
         if (acct) {
           acct.realmName = snap.realm_name
           acct.realmIcon = snap.realm_icon_url ? client.resolveUrl(snap.realm_icon_url) : null
         }
-        if (s.activeStream[account.id] == null) s.activeStream[account.id] = defaultStream(snap.subscriptions)
+        if (s.activeView[account.id] == null) s.activeView[account.id] = defaultView(snap.subscriptions)
       })
     },
     onEvents: (events) => {
@@ -96,11 +112,11 @@ function connect(account: Account, apiKey: string): void {
   queue.start()
 }
 
-function defaultStream(subs: { stream_id: number; pin_to_top: boolean; name: string }[]): number | null {
+function defaultView(subs: { stream_id: number; pin_to_top: boolean; name: string }[]): ViewKey | null {
   const sorted = [...subs].sort(
     (a, b) => Number(b.pin_to_top) - Number(a.pin_to_top) || a.name.localeCompare(b.name),
   )
-  return sorted[0]?.stream_id ?? null
+  return sorted[0] ? streamView(sorted[0].stream_id) : null
 }
 
 // --- Accounts ------------------------------------------------------------------
@@ -130,7 +146,7 @@ export async function addAccount(input: {
     s.activeAccountId = id
     s.addingAccount = false
   })
-  connect(account, input.apiKey)
+  void connect(account, input.apiKey)
 }
 
 export async function signOut(accountId: string): Promise<void> {
@@ -140,9 +156,10 @@ export async function signOut(accountId: string): Promise<void> {
   setApp((s) => {
     s.accounts = s.accounts.filter((a) => a.id !== accountId)
     delete s.sessions[accountId]
-    delete s.activeStream[accountId]
-    delete s.topicPrefs[accountId]
-    delete s.focusedTopic[accountId]
+    delete s.activeView[accountId]
+    delete s.columnPrefs[accountId]
+    delete s.collapsedSections[accountId]
+    delete s.focusedColumn[accountId]
     delete s.draftOpen[accountId]
     if (s.activeAccountId === accountId) s.activeAccountId = s.accounts[0]?.id ?? null
   })
@@ -163,24 +180,33 @@ export async function ensureNarrow(accountId: string, spec: NarrowSpec): Promise
   const client = clientFor(accountId)
   const session = useApp.getState().sessions[accountId]
   if (!client || session?.status !== 'live' || session.narrows[key]) return
+  const selfId = session.userId
 
   setApp((s) => {
     s.sessions[accountId].narrows[key] = { ids: [], foundOldest: false, foundNewest: false, loading: true }
   })
   try {
-    const res = await client.getMessages({ narrow: toApiNarrow(spec), anchor: 'newest', numBefore: PAGE_SIZE, numAfter: 0 })
+    const res = await client.getMessages({
+      narrow: toApiNarrow(spec, selfId),
+      anchor: 'newest',
+      numBefore: PAGE_SIZE,
+      numAfter: 0,
+    })
     setApp((s) => {
-      const session = s.sessions[accountId]
-      const narrow = session?.narrows[key]
+      const sess = s.sessions[accountId]
+      const narrow = sess?.narrows[key]
       if (!narrow) return // The session re-registered during the request.
-      for (const m of res.messages) session.messages[m.id] = m
+      for (const m of res.messages) sess.messages[m.id] = m
       // Events that arrived during the request are in `messages` but not in
       // this narrow, because the narrow was not at the newest message yet.
       const newest = res.messages.at(-1)?.id ?? 0
-      const late = Object.values(session.messages)
-        .filter((m) => m.id > newest && matchesNarrow(m, spec))
+      const late = Object.values(sess.messages)
+        .filter((m) => m.id > newest && matchesNarrow(m, spec, selfId))
         .map((m) => m.id)
-      narrow.ids = mergeIds(res.messages.map((m) => m.id), late)
+      narrow.ids = mergeIds(
+        res.messages.map((m) => m.id),
+        late,
+      )
       narrow.foundOldest = res.found_oldest
       narrow.foundNewest = true
       narrow.loading = false
@@ -198,7 +224,8 @@ export async function ensureNarrow(accountId: string, spec: NarrowSpec): Promise
 export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<void> {
   const key = narrowKey(spec)
   const client = clientFor(accountId)
-  const narrow = useApp.getState().sessions[accountId]?.narrows[key]
+  const session = useApp.getState().sessions[accountId]
+  const narrow = session?.narrows[key]
   if (!client || !narrow || narrow.loading || narrow.foundOldest || narrow.ids.length === 0) return
 
   const anchor = narrow.ids[0]
@@ -206,13 +233,21 @@ export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<vo
     s.sessions[accountId].narrows[key].loading = true
   })
   try {
-    const res = await client.getMessages({ narrow: toApiNarrow(spec), anchor, numBefore: PAGE_SIZE, numAfter: 0 })
+    const res = await client.getMessages({
+      narrow: toApiNarrow(spec, session.userId),
+      anchor,
+      numBefore: PAGE_SIZE,
+      numAfter: 0,
+    })
     setApp((s) => {
-      const session = s.sessions[accountId]
-      const n = session?.narrows[key]
+      const sess = s.sessions[accountId]
+      const n = sess?.narrows[key]
       if (!n) return
-      for (const m of res.messages) session.messages[m.id] = m
-      n.ids = mergeIds(n.ids, res.messages.map((m) => m.id))
+      for (const m of res.messages) sess.messages[m.id] = m
+      n.ids = mergeIds(
+        n.ids,
+        res.messages.map((m) => m.id),
+      )
       n.foundOldest = res.found_oldest
       n.loading = false
     })
@@ -226,10 +261,17 @@ export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<vo
   }
 }
 
-export async function sendStreamMessage(accountId: string, streamId: number, topic: string, content: string) {
+/** Sends a message to a stream topic or a DM conversation. */
+export async function sendTo(accountId: string, spec: NarrowSpec, content: string, topic?: string): Promise<void> {
   const client = clientFor(accountId)
-  if (!client) throw new Error('Not connected')
-  await client.sendStreamMessage(streamId, topic, content)
+  const session = useApp.getState().sessions[accountId]
+  if (!client || !session) throw new Error('Not connected')
+  if (spec.kind === 'stream') {
+    await client.sendStreamMessage(spec.streamId, topic ?? spec.topic ?? '', content)
+  } else {
+    const to = spec.userIds.length ? spec.userIds : [session.userId]
+    await client.sendDirectMessage(to, content, session.featureLevel)
+  }
 }
 
 const pendingRead = new Set<number>()
@@ -241,10 +283,14 @@ export function markNarrowRead(accountId: string, spec: NarrowSpec): void {
   const narrow = session?.narrows[narrowKey(spec)]
   if (!client || !session || !narrow) return
 
-  const byTopic = session.unread[spec.streamId] ?? {}
-  const unread = new Set(
-    spec.topic === undefined ? Object.values(byTopic).flat() : (byTopic[topicKey(spec.topic)] ?? []),
-  )
+  let unreadIds: number[]
+  if (spec.kind === 'dm') {
+    unreadIds = session.unreadDm[dmKey(spec.userIds)] ?? []
+  } else {
+    const byTopic = session.unread[spec.streamId] ?? {}
+    unreadIds = spec.topic === undefined ? Object.values(byTopic).flat() : (byTopic[topicKey(spec.topic)] ?? [])
+  }
+  const unread = new Set(unreadIds)
   const ids = narrow.ids.filter((id) => unread.has(id) && !pendingRead.has(id))
   if (ids.length === 0) return
 
@@ -256,7 +302,7 @@ export function markNarrowRead(accountId: string, spec: NarrowSpec): void {
     .finally(() => ids.forEach((id) => pendingRead.delete(id)))
 }
 
-// --- Topics --------------------------------------------------------------------
+// --- Views ---------------------------------------------------------------------
 
 /** Loads the topic list of a stream, if it is missing or stale. */
 export async function ensureTopics(accountId: string, streamId: number): Promise<void> {
@@ -291,36 +337,47 @@ export async function ensureTopics(accountId: string, streamId: number): Promise
   }
 }
 
-export function selectStream(accountId: string, streamId: number): void {
+export function selectView(accountId: string, view: ViewKey): void {
   setApp((s) => {
-    if (s.activeStream[accountId] === streamId) return
-    s.activeStream[accountId] = streamId
-    s.focusedTopic[accountId] = null
+    if (s.activeView[accountId] === view) return
+    s.activeView[accountId] = view
+    s.focusedColumn[accountId] = null
     s.draftOpen[accountId] = false
   })
 }
 
-/** Moves the channel selection by `delta` places in sidebar order. */
-export function moveStreamSelection(accountId: string, orderedIds: number[], delta: number): void {
-  if (orderedIds.length === 0) return
-  const current = orderedIds.indexOf(useApp.getState().activeStream[accountId] ?? -1)
-  const next = Math.max(0, Math.min(orderedIds.length - 1, current + delta))
-  selectStream(accountId, orderedIds[next])
+/** Moves the view selection by `delta` places in the given order. */
+export function moveViewSelection(accountId: string, order: ViewKey[], delta: number): void {
+  if (order.length === 0) return
+  const current = order.indexOf(useApp.getState().activeView[accountId] ?? ('' as ViewKey))
+  const next = Math.max(0, Math.min(order.length - 1, current + delta))
+  selectView(accountId, order[next])
 }
 
-/** Applies `fn` to the topic prefs of the active stream. */
-function updatePrefs(accountId: string, fn: (p: TopicPrefs, s: AppState) => void): void {
+export function toggleSection(accountId: string, section: string): void {
   setApp((s) => {
-    const streamId = s.activeStream[accountId]
-    if (streamId == null) return
-    const byStream = (s.topicPrefs[accountId] ??= {})
-    fn((byStream[streamId] ??= emptyPrefs()), s)
+    const list = (s.collapsedSections[accountId] ??= [])
+    const i = list.indexOf(section)
+    if (i >= 0) list.splice(i, 1)
+    else list.push(section)
+  })
+}
+
+// --- Column arrangement ----------------------------------------------------------
+
+/** Applies `fn` to the column prefs of the active view. */
+function updatePrefs(accountId: string, fn: (p: ColumnPrefs, s: AppState) => void): void {
+  setApp((s) => {
+    const view = s.activeView[accountId]
+    if (!view) return
+    const byView = (s.columnPrefs[accountId] ??= {})
+    fn((byView[view] ??= emptyPrefs()), s)
   })
 }
 
 const without = (list: string[], key: string) => list.filter((k) => k !== key)
 
-export function pinTopic(accountId: string, key: string, index?: number): void {
+export function pinColumn(accountId: string, key: string, index?: number): void {
   updatePrefs(accountId, (p) => {
     p.pinned = without(p.pinned, key)
     p.pinned.splice(index ?? p.pinned.length, 0, key)
@@ -329,57 +386,70 @@ export function pinTopic(accountId: string, key: string, index?: number): void {
   })
 }
 
-export function unpinTopic(accountId: string, key: string): void {
+export function unpinColumn(accountId: string, key: string): void {
   updatePrefs(accountId, (p) => {
     p.pinned = without(p.pinned, key)
+    // An older column stays in the strip after it loses its pin.
+    if (!p.pulled.includes(key)) p.pulled.push(key)
   })
 }
 
-export function reorderPinned(accountId: string, keys: string[]): void {
+export function setPinnedOrder(accountId: string, keys: string[]): void {
   updatePrefs(accountId, (p) => {
     p.pinned = keys
   })
 }
 
-export function hideTopic(accountId: string, key: string): void {
+export function hideColumn(accountId: string, key: string): void {
   updatePrefs(accountId, (p, s) => {
     p.pinned = without(p.pinned, key)
     p.pulled = without(p.pulled, key)
+    p.collapsed = without(p.collapsed, key)
     if (!p.hidden.includes(key)) p.hidden.push(key)
-    if (s.focusedTopic[accountId] === key) s.focusedTopic[accountId] = null
+    if (s.focusedColumn[accountId] === key) s.focusedColumn[accountId] = null
   })
 }
 
-export function unhideTopic(accountId: string, key: string): void {
+export function setCollapsed(accountId: string, key: string, collapsed: boolean): void {
   updatePrefs(accountId, (p) => {
-    p.hidden = without(p.hidden, key)
+    p.collapsed = without(p.collapsed, key)
+    if (collapsed) p.collapsed.push(key)
   })
 }
 
-/** Makes sure that a topic has a column, then focuses it. */
-export function revealTopic(accountId: string, key: string): void {
+/** Makes sure that a column shows and is expanded, then focuses it. */
+export function revealColumn(accountId: string, key: string): void {
   updatePrefs(accountId, (p, s) => {
     p.hidden = without(p.hidden, key)
+    p.collapsed = without(p.collapsed, key)
     if (!p.pinned.includes(key) && !p.pulled.includes(key)) p.pulled.push(key)
-    s.focusedTopic[accountId] = key
+    s.focusedColumn[accountId] = key
   })
 }
 
-export function focusTopic(accountId: string, key: string | null): void {
-  if (useApp.getState().focusedTopic[accountId] === key) return
+/** Opens a DM conversation, also one without messages yet. */
+export function openDm(accountId: string, userIds: number[]): string {
+  const sorted = [...userIds].sort((a, b) => a - b)
+  const key = dmKey(sorted)
   setApp((s) => {
-    s.focusedTopic[accountId] = key
+    const sess = s.sessions[accountId]
+    if (sess && !sess.dms[key]) sess.dms[key] = { userIds: sorted, maxId: 0 }
+    s.activeView[accountId] = 'dm'
+    s.draftOpen[accountId] = false
+  })
+  revealColumn(accountId, key)
+  return key
+}
+
+export function focusColumn(accountId: string, key: string | null): void {
+  if (useApp.getState().focusedColumn[accountId] === key) return
+  setApp((s) => {
+    s.focusedColumn[accountId] = key
   })
 }
 
 export function setDraftOpen(accountId: string, open: boolean): void {
   setApp((s) => {
     s.draftOpen[accountId] = open
-  })
-}
-
-export function setOverviewOpen(open: boolean): void {
-  setApp((s) => {
-    s.overviewOpen = open
   })
 }

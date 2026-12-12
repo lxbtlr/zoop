@@ -4,6 +4,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
+import { startDragRegions } from '@/lib/drag-regions'
 import { boot } from '@/state/actions'
 import { useActiveAccount, useApp } from '@/state/store'
 
@@ -15,12 +16,13 @@ export default function App() {
   useEffect(() => {
     boot().catch((err) => console.error('boot failed', err))
   }, [])
+  useEffect(startDragRegions, [])
   useKeybinds()
 
   return (
     <TooltipProvider delayDuration={400}>
       {!hydrated ? (
-        <div data-tauri-drag-region className="h-full" />
+        <div data-drag className="h-full" />
       ) : !account || addingAccount ? (
         <LoginView />
       ) : (

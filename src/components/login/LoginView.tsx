@@ -18,7 +18,7 @@ export function LoginView() {
 
   return (
     <div className="flex h-full flex-col">
-      <div data-tauri-drag-region className="h-11 shrink-0" />
+      <div data-drag className="h-11 shrink-0" />
       <div className="flex flex-1 items-center justify-center pb-16">
         <div className="w-[360px]">
           {server ? (

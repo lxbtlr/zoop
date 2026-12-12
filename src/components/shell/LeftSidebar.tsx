@@ -1,5 +1,5 @@
-import { Check, ChevronDown, Hash, Lock, LogOut, Plus, Search } from 'lucide-react'
-import { useMemo } from 'react'
+import { Check, ChevronDown, ChevronRight, Hash, Lock, LogOut, Plus, Search, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,15 +11,27 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
-import { selectStream, signOut, switchAccount } from '@/state/actions'
-import { setApp, streamUnread, useApp, useSession, type Account, type Session } from '@/state/store'
-import { sortSubscriptions } from '@/state/subscriptions'
+import { focusColumnComposer } from '@/lib/column-focus'
+import { openDm, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { dmKey } from '@/state/narrow'
+import {
+  dmTitle,
+  dmUnread,
+  setApp,
+  streamUnread,
+  streamView,
+  useApp,
+  useSession,
+  type Account,
+  type Session,
+} from '@/state/store'
+import { channelGroups } from '@/state/subscriptions'
 import type { Subscription } from '@/zulip/types'
 import { RealmIcon, UserAvatar } from './Identity'
 
 function unreadTotal(session: Session | undefined): number {
   if (!session) return 0
-  let total = 0
+  let total = dmUnread(session)
   for (const streamId of Object.keys(session.unread)) {
     if (!session.subscriptions[Number(streamId)]?.is_muted) total += streamUnread(session, Number(streamId))
   }
@@ -31,7 +43,7 @@ export function LeftSidebar({ account }: { account: Account }) {
 
   return (
     <aside className="flex w-[244px] shrink-0 flex-col pb-2 pl-2">
-      <div className="flex items-center gap-1 px-1 pb-3">
+      <div data-drag className="flex items-center gap-1 px-1 pb-3">
         <OrgSwitcher account={account} />
         <button
           className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
@@ -99,16 +111,17 @@ function OrgSwitcher({ account }: { account: Account }) {
   )
 }
 
+const DM_LIST_SIZE = 8
+
 function ChannelList({ account, session }: { account: Account; session: Session | undefined }) {
-  const activeStream = useApp((s) => s.activeStream[account.id])
+  const activeView = useApp((s) => s.activeView[account.id])
+  const collapsed = useApp((s) => s.collapsedSections[account.id])
   const subscriptions = session?.subscriptions
-  const subs = useMemo(() => (subscriptions ? sortSubscriptions(subscriptions) : []), [subscriptions])
+  const folders = session?.folders
+  const groups = useMemo(() => channelGroups(subscriptions, folders), [subscriptions, folders])
+  const isCollapsed = (id: string) => collapsed?.includes(id) ?? false
 
-  const pinned = subs.filter((s) => s.pin_to_top)
-  const rest = subs.filter((s) => !s.pin_to_top)
-
-
-  if (!session || (session.status !== 'live' && subs.length === 0)) {
+  if (!session || (session.status !== 'live' && groups.length === 0)) {
     return (
       <div className="flex-1 space-y-2 px-3 pt-2">
         {Array.from({ length: 6 }, (_, i) => (
@@ -119,40 +132,161 @@ function ChannelList({ account, session }: { account: Account; session: Session 
   }
 
   return (
-    <nav className="-mr-1 flex-1 space-y-4 overflow-y-auto pr-1">
-      {pinned.length > 0 && (
-        <Section title="Pinned">
-          {pinned.map((sub) => (
-            <ChannelRow
-              key={sub.stream_id}
-              sub={sub}
-              unread={streamUnread(session, sub.stream_id)}
-              active={activeStream === sub.stream_id}
-              onClick={() => selectStream(account.id, sub.stream_id)}
-            />
-          ))}
-        </Section>
-      )}
-      <Section title="Channels">
-        {rest.map((sub) => (
-          <ChannelRow
-            key={sub.stream_id}
-            sub={sub}
-            unread={streamUnread(session, sub.stream_id)}
-            active={activeStream === sub.stream_id}
-            onClick={() => selectStream(account.id, sub.stream_id)}
-          />
-        ))}
-      </Section>
+    <nav className="-mr-1 flex-1 space-y-3 overflow-y-auto pr-1">
+      <DmSection account={account} session={session} collapsed={isCollapsed('dm')} active={activeView === 'dm'} />
+      {groups.map((g) => {
+        const unmuted = g.subs.filter((s) => !s.is_muted)
+        const muted = g.subs.filter((s) => s.is_muted)
+        const unread = unmuted.reduce((n, s) => n + streamUnread(session, s.stream_id), 0)
+        return (
+          <Section
+            key={g.id}
+            title={g.title}
+            unread={unread}
+            collapsed={isCollapsed(g.id)}
+            onToggle={() => toggleSection(account.id, g.id)}
+          >
+            {unmuted.map((sub) => (
+              <ChannelRow
+                key={sub.stream_id}
+                sub={sub}
+                unread={streamUnread(session, sub.stream_id)}
+                active={activeView === streamView(sub.stream_id)}
+                onClick={() => selectView(account.id, streamView(sub.stream_id))}
+              />
+            ))}
+            {muted.length > 0 && (
+              <MutedChannels
+                accountId={account.id}
+                session={session}
+                subs={muted}
+                activeView={activeView ?? null}
+              />
+            )}
+          </Section>
+        )
+      })}
     </nav>
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function DmSection(props: { account: Account; session: Session; collapsed: boolean; active: boolean }) {
+  const { account, session } = props
+  const focusedKey = useApp((s) => s.focusedColumn[account.id])
+  const conversations = useMemo(
+    () => Object.values(session.dms).sort((a, b) => b.maxId - a.maxId).slice(0, DM_LIST_SIZE),
+    [session.dms],
+  )
+
+  function open(userIds: number[]) {
+    const key = openDm(account.id, userIds)
+    requestAnimationFrame(() => focusColumnComposer(key))
+  }
+
+  return (
+    <Section
+      title="Direct messages"
+      unread={dmUnread(session)}
+      collapsed={props.collapsed}
+      onToggle={() => toggleSection(account.id, 'dm')}
+      onTitleClick={() => selectView(account.id, 'dm')}
+      active={props.active}
+    >
+      {conversations.map((c) => {
+        const key = dmKey(c.userIds)
+        const unread = session.unreadDm[key]?.length ?? 0
+        const other = c.userIds.length === 1 ? session.users[c.userIds[0]] : undefined
+        return (
+          <button
+            key={key}
+            onClick={() => open(c.userIds)}
+            className={cn(
+              'flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
+              props.active && focusedKey === key && 'bg-sidebar-accent text-sidebar-foreground',
+              unread > 0 && 'font-medium text-sidebar-foreground',
+            )}
+          >
+            {c.userIds.length > 1 ? (
+              <Users className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : (
+              <UserAvatar
+                src={other?.avatar_url ? new URL(other.avatar_url, account.realmUrl).toString() : null}
+                name={other?.full_name ?? '?'}
+                className="size-4 rounded-[4px] text-[7px]"
+              />
+            )}
+            <span className="truncate">{dmTitle(session, c.userIds)}</span>
+            {unread > 0 && <span className="ml-auto text-xs tabular-nums text-muted-foreground">{unread}</span>}
+          </button>
+        )
+      })}
+    </Section>
+  )
+}
+
+function MutedChannels(props: {
+  accountId: string
+  session: Session
+  subs: Subscription[]
+  activeView: string | null
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex h-6 w-full items-center gap-1.5 rounded-md px-2.5 text-left text-[11px] font-medium text-muted-foreground/70 hover:text-muted-foreground"
+      >
+        <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
+        {props.subs.length} muted
+      </button>
+      {open &&
+        props.subs.map((sub) => (
+          <ChannelRow
+            key={sub.stream_id}
+            sub={sub}
+            unread={0}
+            active={props.activeView === streamView(sub.stream_id)}
+            onClick={() => selectView(props.accountId, streamView(sub.stream_id))}
+          />
+        ))}
+    </>
+  )
+}
+
+function Section(props: {
+  title: string
+  unread: number
+  collapsed: boolean
+  onToggle: () => void
+  /** Without it, the title also toggles the section. */
+  onTitleClick?: () => void
+  active?: boolean
+  children: React.ReactNode
+}) {
   return (
     <div>
-      <div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{title}</div>
-      <div className="space-y-px">{children}</div>
+      <div
+        className={cn(
+          'group/section flex h-6 items-center gap-1 rounded-md pr-2.5 pl-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
+          props.active && 'bg-sidebar-accent text-sidebar-foreground',
+        )}
+      >
+        <button
+          aria-label={props.collapsed ? `Expand ${props.title}` : `Collapse ${props.title}`}
+          onClick={props.onToggle}
+          className="rounded p-0.5 hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <ChevronDown className={cn('size-3 transition-transform', props.collapsed && '-rotate-90')} />
+        </button>
+        <button onClick={props.onTitleClick ?? props.onToggle} className="min-w-0 flex-1 truncate text-left hover:text-foreground">
+          {props.title}
+        </button>
+        {props.collapsed && props.unread > 0 && (
+          <span className="text-[11px] tabular-nums normal-case">{props.unread}</span>
+        )}
+      </div>
+      {!props.collapsed && <div className="mt-0.5 space-y-px">{props.children}</div>}
     </div>
   )
 }

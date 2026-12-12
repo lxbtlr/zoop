@@ -1,23 +1,40 @@
+import { Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import {
+  channelSuggestions,
+  emojiSuggestions,
+  findTrigger,
+  userSuggestions,
+  type Suggestion,
+} from '@/lib/autocomplete'
 import { cn } from '@/lib/utils'
+import { clientFor } from '@/state/actions'
+import { useApp } from '@/state/store'
 
 const MAX_COMPOSER_HEIGHT = 220
 
 /**
- * Minimal message input. Enter sends, Shift+Enter adds a line, Escape leaves.
+ * Message input. Enter sends, Shift+Enter adds a line, Escape leaves.
+ * Typing @, # or : shows suggestions. Pasted or dropped files upload.
  * With `topicInput`, a topic field shows above the message field.
  */
 export function Composer(props: {
+  accountId: string
   ref?: React.Ref<HTMLTextAreaElement>
   placeholder: string
   topicInput?: { value: string; onChange: (value: string) => void; ref?: React.Ref<HTMLInputElement> }
   onFocus?: () => void
   onSend: (content: string) => Promise<void>
 }) {
+  const { accountId } = props
   const [content, setContent] = useState('')
   const [sending, setSending] = useState(false)
+  const [uploads, setUploads] = useState(0)
+  const [dragOver, setDragOver] = useState(false)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const ac = useAutocomplete(accountId)
 
   const { ref } = props
   const setRefs = useCallback(
@@ -37,9 +54,48 @@ export function Composer(props: {
     el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
   }, [content])
 
+  /** Replaces `start..end` of the content with `text` and moves the caret after it. */
+  function replaceRange(start: number, end: number, text: string) {
+    setContent((c) => c.slice(0, start) + text + c.slice(end))
+    requestAnimationFrame(() => {
+      const el = textRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(start + text.length, start + text.length)
+    })
+  }
+
+  function accept(s: Suggestion) {
+    if (!ac.trigger) return
+    const caret = textRef.current?.selectionStart ?? content.length
+    replaceRange(ac.trigger.start, caret, s.insert)
+    ac.dismiss()
+  }
+
+  async function upload(files: File[]) {
+    const client = clientFor(accountId)
+    if (!client || files.length === 0) return
+    ac.dismiss()
+    setUploads((n) => n + files.length)
+    for (const file of files) {
+      const placeholder = `[Uploading ${file.name}…]()`
+      setContent((c) => (c && !c.endsWith('\n') && !c.endsWith(' ') ? `${c} ` : c) + placeholder)
+      try {
+        const { url, filename } = await client.uploadFile(file)
+        const link = `[${filename.replace(/[[\]]/g, '')}](${url})`
+        setContent((c) => c.replace(placeholder, link))
+      } catch (err) {
+        setContent((c) => c.replace(placeholder, ''))
+        toast.error(`Upload of ${file.name} failed`, { description: err instanceof Error ? err.message : String(err) })
+      } finally {
+        setUploads((n) => n - 1)
+      }
+    }
+  }
+
   async function send() {
     const text = content.trim()
-    if (!text || sending) return
+    if (!text || sending || uploads > 0) return
     setSending(true)
     try {
       await props.onSend(text)
@@ -51,12 +107,54 @@ export function Composer(props: {
     }
   }
 
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (ac.items.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        ac.move(e.key === 'ArrowDown' ? 1 : -1)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        accept(ac.items[ac.index])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        ac.dismiss()
+        return
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void send()
+    } else if (e.key === 'Escape') {
+      e.currentTarget.blur()
+    }
+  }
+
   return (
-    <div className="shrink-0 px-3 pb-3">
+    <div className="relative shrink-0 px-3 pb-3">
+      {ac.items.length > 0 && (
+        <SuggestionList items={ac.items} index={ac.index} onPick={accept} onHover={ac.setIndex} />
+      )}
       <div
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          setDragOver(false)
+          if (!e.dataTransfer.files.length) return
+          e.preventDefault()
+          void upload([...e.dataTransfer.files])
+        }}
         className={cn(
-          'rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50',
+          'group/composer rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50',
           sending && 'opacity-60',
+          dragOver && 'border-sky-400/60 bg-sky-400/5',
         )}
       >
         {props.topicInput && (
@@ -76,24 +174,129 @@ export function Composer(props: {
             className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[12px] font-medium outline-none placeholder:text-muted-foreground/70"
           />
         )}
-        <textarea
-          ref={setRefs}
-          rows={1}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          onFocus={props.onFocus}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        <div className="flex items-end">
+          <textarea
+            ref={setRefs}
+            rows={1}
+            value={content}
+            onChange={(e) => {
+              setContent(e.target.value)
+              ac.update(e.target.value, e.target.selectionStart)
+            }}
+            onSelect={(e) => ac.update(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onBlur={() => setTimeout(ac.dismiss, 100)}
+            onFocus={props.onFocus}
+            onKeyDown={onKeyDown}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files]
+              if (files.length === 0) return
               e.preventDefault()
-              void send()
-            } else if (e.key === 'Escape') {
-              e.currentTarget.blur()
-            }
-          }}
-          placeholder={props.placeholder}
-          className="block max-h-[220px] w-full resize-none bg-transparent px-3 py-2 text-[13px] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
-        />
+              void upload(files)
+            }}
+            placeholder={props.placeholder}
+            className="block max-h-[220px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[13px] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
+          />
+          <button
+            type="button"
+            aria-label="Attach files"
+            title="Attach files"
+            onClick={() => fileRef.current?.click()}
+            className="m-1 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground"
+          >
+            <Paperclip className="size-3.5" />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void upload([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+        </div>
+        {uploads > 0 && <div className="px-3 pb-1.5 text-[11px] text-muted-foreground">Uploading…</div>}
       </div>
+    </div>
+  )
+}
+
+function useAutocomplete(accountId: string) {
+  const [trigger, setTrigger] = useState<ReturnType<typeof findTrigger>>(null)
+  const [items, setItems] = useState<Suggestion[]>([])
+  const [index, setIndex] = useState(0)
+  const realmUrl = useApp((s) => s.accounts.find((a) => a.id === accountId)?.realmUrl ?? '')
+  // Emoji results arrive late; a newer request makes older results stale.
+  const request = useRef(0)
+
+  const apply = useCallback((list: Suggestion[]) => {
+    setItems(list)
+    setIndex(0)
+  }, [])
+
+  const update = useCallback(
+    (text: string, caret: number) => {
+      const t = findTrigger(text, caret)
+      const id = ++request.current
+      setTrigger(t)
+      const session = useApp.getState().sessions[accountId]
+      if (!t || !session) return apply([])
+      if (t.trigger === '@') apply(userSuggestions(session, t.query, realmUrl))
+      else if (t.trigger === '#') apply(channelSuggestions(session, t.query))
+      else
+        void emojiSuggestions(session, t.query, realmUrl).then((list) => {
+          if (id === request.current) apply(list)
+        })
+    },
+    [accountId, realmUrl, apply],
+  )
+
+  const dismiss = useCallback(() => {
+    request.current++
+    setTrigger(null)
+    setItems([])
+  }, [])
+
+  return {
+    trigger,
+    items,
+    index,
+    setIndex,
+    update,
+    dismiss,
+    move: (delta: number) => setIndex((i) => (i + delta + items.length) % items.length),
+  }
+}
+
+function SuggestionList(props: {
+  items: Suggestion[]
+  index: number
+  onPick: (s: Suggestion) => void
+  onHover: (i: number) => void
+}) {
+  return (
+    <div className="absolute inset-x-3 bottom-full z-30 mb-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-xl animate-in fade-in-0 slide-in-from-bottom-1">
+      {props.items.map((s, i) => (
+        <button
+          key={s.key}
+          type="button"
+          // Keep focus in the textarea.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => props.onPick(s)}
+          onMouseEnter={() => props.onHover(i)}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px]',
+            i === props.index && 'bg-accent',
+          )}
+        >
+          <span className="flex size-5 shrink-0 items-center justify-center text-[14px]" style={{ color: s.color }}>
+            {s.image ? <img src={s.image} alt="" className="size-5 rounded object-cover" /> : s.glyph}
+          </span>
+          <span className="truncate">{s.label}</span>
+          {s.detail && <span className="ml-auto truncate text-xs text-muted-foreground">{s.detail}</span>}
+        </button>
+      ))}
     </div>
   )
 }

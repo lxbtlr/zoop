@@ -30,9 +30,11 @@ export class EventQueue {
   private queueId: string | null = null
   private readonly client: ZulipClient
   private readonly handlers: EventQueueHandlers
+  private readonly featureLevel: number
 
-  constructor(client: ZulipClient, handlers: EventQueueHandlers) {
+  constructor(client: ZulipClient, featureLevel: number, handlers: EventQueueHandlers) {
     this.client = client
+    this.featureLevel = featureLevel
     this.handlers = handlers
   }
 
@@ -55,7 +57,7 @@ export class EventQueue {
     while (!signal.aborted) {
       try {
         if (!this.queueId) {
-          const snapshot = await this.client.register()
+          const snapshot = await this.client.register(this.featureLevel)
           if (signal.aborted) return
           this.queueId = snapshot.queue_id
           lastEventId = snapshot.last_event_id

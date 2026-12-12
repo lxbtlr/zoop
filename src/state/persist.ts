@@ -1,31 +1,57 @@
 import { invoke } from '@tauri-apps/api/core'
 import { load, type Store } from '@tauri-apps/plugin-store'
-import { useApp, type Account, type TopicPrefs } from './store'
+import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type ViewKey } from './store'
 
 /** The part of AppState that survives a restart. API keys are not here. */
 type Persisted = {
-  version: 2
+  version: 3
   accounts: Account[]
   activeAccountId: string | null
-  activeStream: Record<string, number | null>
-  topicPrefs: Record<string, Record<number, TopicPrefs>>
+  activeView: Record<string, ViewKey | null>
+  columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
+  collapsedSections: Record<string, string[]>
   leftSidebarOpen: boolean
   rightSidebarOpen: boolean
 }
+
+type Saved = Record<string, unknown> & { version?: number }
 
 const KEY = 'state'
 let store: Store | null = null
 
 export async function loadPersisted(): Promise<Partial<Persisted>> {
   store = await load('zoop.json', { autoSave: 300, defaults: {} })
-  const data = await store.get<Record<string, unknown> & { version?: number }>(KEY)
-  if (data?.version === 2) return data as Persisted
-  // Version 1 had channel columns. Keep the accounts and the window layout.
-  if (data?.version === 1) {
-    const { columns: _, ...rest } = data
-    return { ...(rest as Partial<Persisted>), version: 2 }
+  return migrate(await store.get<Saved>(KEY))
+}
+
+function migrate(data: Saved | undefined): Partial<Persisted> {
+  if (!data) return {}
+  if (data.version === 3) return data as Persisted
+
+  const base: Partial<Persisted> = {
+    accounts: data.accounts as Account[] | undefined,
+    activeAccountId: data.activeAccountId as string | null | undefined,
+    leftSidebarOpen: data.leftSidebarOpen as boolean | undefined,
+    rightSidebarOpen: data.rightSidebarOpen as boolean | undefined,
   }
-  return {}
+  if (data.version !== 2) return base // Version 1 layouts do not carry over.
+
+  // Version 2 kept a stream id per account and topic prefs per stream id.
+  type V2Prefs = { pinned: string[]; hidden: string[]; pulled: string[] }
+  const activeStream = (data.activeStream ?? {}) as Record<string, number | null>
+  const topicPrefs = (data.topicPrefs ?? {}) as Record<string, Record<string, V2Prefs>>
+  base.activeView = Object.fromEntries(
+    Object.entries(activeStream).map(([acct, id]) => [acct, id == null ? null : streamView(id)]),
+  )
+  base.columnPrefs = Object.fromEntries(
+    Object.entries(topicPrefs).map(([acct, byStream]) => [
+      acct,
+      Object.fromEntries(
+        Object.entries(byStream).map(([id, p]) => [streamView(Number(id)), { ...emptyPrefs(), ...p }]),
+      ),
+    ]),
+  )
+  return base
 }
 
 /** Writes the persisted slice to disk each time it changes. */
@@ -34,11 +60,12 @@ export function startPersisting(): () => void {
   return useApp.subscribe((s) => {
     if (!s.hydrated || !store) return
     const data: Persisted = {
-      version: 2,
+      version: 3,
       accounts: s.accounts,
       activeAccountId: s.activeAccountId,
-      activeStream: s.activeStream,
-      topicPrefs: s.topicPrefs,
+      activeView: s.activeView,
+      columnPrefs: s.columnPrefs,
+      collapsedSections: s.collapsedSections,
       leftSidebarOpen: s.leftSidebarOpen,
       rightSidebarOpen: s.rightSidebarOpen,
     }

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { QueueStatus } from '@/zulip/event-queue'
-import type { Message, Subscription, User } from '@/zulip/types'
+import type { ChannelFolder, Message, RealmEmoji, Subscription, User } from '@/zulip/types'
 
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
@@ -14,16 +14,28 @@ export type Account = {
 }
 
 /**
- * How the user arranged the topic columns of one channel. Persisted.
- * Lists hold topic keys (see `topicKey`).
+ * What the main panel shows: the topics of one channel (`stream:<id>`), or
+ * the direct message conversations (`dm`).
  */
-export type TopicPrefs = {
-  /** Pinned topics, in the user's order. They come first in the strip. */
+export type ViewKey = `stream:${number}` | 'dm'
+
+export const streamView = (streamId: number): ViewKey => `stream:${streamId}`
+export const viewStreamId = (view: ViewKey | null | undefined): number | null =>
+  view?.startsWith('stream:') ? Number(view.slice(7)) : null
+
+/**
+ * How the user arranged the columns of one view. Persisted.
+ * Lists hold column keys: topic keys or DM keys.
+ */
+export type ColumnPrefs = {
+  /** Pinned columns, in the user's order. They come first in the strip. */
   pinned: string[]
-  /** Topics that never get a column. */
+  /** Columns that never show. */
   hidden: string[]
-  /** Older topics that the user pulled into the strip from the overview. */
+  /** Older columns that the user opened explicitly. */
   pulled: string[]
+  /** Columns that show as a narrow vertical tab. */
+  collapsed: string[]
 }
 
 export type Topic = { name: string; maxId: number }
@@ -35,6 +47,8 @@ export type TopicList = {
   /** True when events made the list unreliable, for example a topic move. */
   stale: boolean
 }
+
+export type DmConversation = { userIds: number[]; maxId: number }
 
 export type NarrowState = {
   /** Message ids, sorted ascending. */
@@ -49,11 +63,19 @@ export type NarrowState = {
 export type Session = {
   status: QueueStatus | 'signed-out'
   error?: string
+  userId: number
+  featureLevel: number
   users: Record<number, User>
   subscriptions: Record<number, Subscription>
-  /** Unread message ids, by stream id, then by topic key. */
+  folders: ChannelFolder[]
+  realmEmoji: Record<string, RealmEmoji>
+  /** Unread stream message ids, by stream id, then by topic key. */
   unread: Record<number, Record<string, number[]>>
+  /** Unread DM ids, by DM key. */
+  unreadDm: Record<string, number[]>
   topics: Record<number, TopicList>
+  /** DM conversations, by DM key. */
+  dms: Record<string, DmConversation>
   messages: Record<number, Message>
   narrows: Record<string, NarrowState>
 }
@@ -64,17 +86,18 @@ export type AppState = {
   accounts: Account[]
   activeAccountId: string | null
   sessions: Record<string, Session>
-  /** Selected channel, by account id. */
-  activeStream: Record<string, number | null>
-  /** Topic arrangement, by account id, then by stream id. */
-  topicPrefs: Record<string, Record<number, TopicPrefs>>
-  /** Topic key of the focused column, by account id. */
-  focusedTopic: Record<string, string | null>
-  /** True while the new-topic column shows, by account id. */
+  /** Selected view, by account id. */
+  activeView: Record<string, ViewKey | null>
+  /** Column arrangement, by account id, then by view. */
+  columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
+  /** Collapsed sidebar sections, by account id. */
+  collapsedSections: Record<string, string[]>
+  /** Column key of the focused column, by account id. */
+  focusedColumn: Record<string, string | null>
+  /** True while the new-topic or new-message column shows, by account id. */
   draftOpen: Record<string, boolean>
   leftSidebarOpen: boolean
   rightSidebarOpen: boolean
-  overviewOpen: boolean
   /** True while the add-organization flow shows over the signed-in app. */
   addingAccount: boolean
   channelPickerOpen: boolean
@@ -82,15 +105,21 @@ export type AppState = {
 
 export const emptySession = (): Session => ({
   status: 'connecting',
+  userId: 0,
+  featureLevel: 0,
   users: {},
   subscriptions: {},
+  folders: [],
+  realmEmoji: {},
   unread: {},
+  unreadDm: {},
   topics: {},
+  dms: {},
   messages: {},
   narrows: {},
 })
 
-export const emptyPrefs = (): TopicPrefs => ({ pinned: [], hidden: [], pulled: [] })
+export const emptyPrefs = (): ColumnPrefs => ({ pinned: [], hidden: [], pulled: [], collapsed: [] })
 
 export const useApp = create<AppState>()(
   immer(() => ({
@@ -98,13 +127,13 @@ export const useApp = create<AppState>()(
     accounts: [],
     activeAccountId: null,
     sessions: {},
-    activeStream: {},
-    topicPrefs: {},
-    focusedTopic: {},
+    activeView: {},
+    columnPrefs: {},
+    collapsedSections: {},
+    focusedColumn: {},
     draftOpen: {},
     leftSidebarOpen: true,
     rightSidebarOpen: false,
-    overviewOpen: false,
     addingAccount: false,
     channelPickerOpen: false,
   })),
@@ -127,4 +156,20 @@ export function streamUnread(session: Session | undefined, streamId: number): nu
   let n = 0
   for (const ids of Object.values(byTopic)) n += ids.length
   return n
+}
+
+/** Total unread count of all DM conversations. */
+export function dmUnread(session: Session | undefined): number {
+  let n = 0
+  for (const ids of Object.values(session?.unreadDm ?? {})) n += ids.length
+  return n
+}
+
+/** Display name of a DM conversation. */
+export function dmTitle(session: Session | undefined, userIds: number[]): string {
+  if (userIds.length === 0) {
+    const self = session?.users[session.userId]
+    return self ? `${self.full_name} (you)` : 'You'
+  }
+  return userIds.map((id) => session?.users[id]?.full_name ?? `User ${id}`).join(', ')
 }

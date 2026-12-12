@@ -9,8 +9,8 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { selectStream } from '@/state/actions'
-import { setApp, streamUnread, useApp, useSession, type Account } from '@/state/store'
+import { selectView } from '@/state/actions'
+import { setApp, streamUnread, streamView, useApp, useSession, type Account } from '@/state/store'
 
 export function ChannelPicker({ account }: { account: Account }) {
   const open = useApp((s) => s.channelPickerOpen)
@@ -25,7 +25,7 @@ export function ChannelPicker({ account }: { account: Account }) {
 
   function pick(streamId: number) {
     setOpen(false)
-    selectStream(account.id, streamId)
+    selectView(account.id, streamView(streamId))
   }
 
   return (

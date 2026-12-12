@@ -15,7 +15,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
 
   return (
     <header
-      data-tauri-drag-region
+      data-drag
       className="flex h-11 shrink-0 items-center gap-1 pr-2"
       style={{ paddingLeft: isMac ? TRAFFIC_LIGHT_INSET : 8 }}
     >
@@ -28,7 +28,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
         <PanelLeft />
       </ChromeButton>
 
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 px-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 px-2">
         {children}
       </div>
 

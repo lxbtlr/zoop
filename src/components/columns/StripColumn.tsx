@@ -1,0 +1,246 @@
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { registerColumn } from '@/lib/column-focus'
+import { cn } from '@/lib/utils'
+import {
+  ensureNarrow,
+  focusColumn,
+  hideColumn,
+  loadOlder,
+  markNarrowRead,
+  pinColumn,
+  sendTo,
+  setCollapsed,
+  unpinColumn,
+} from '@/state/actions'
+import { narrowKey } from '@/state/narrow'
+import type { StripEntry } from '@/state/strip'
+import { useApp, type Account } from '@/state/store'
+import { Composer } from './Composer'
+import { MessageList } from './MessageList'
+
+export const COLUMN_WIDTH = 380
+export const TAB_WIDTH = 36
+
+const EMPTY = {}
+
+type Props = {
+  account: Account
+  entry: StripEntry
+  color: string | undefined
+  focused: boolean
+  scrollRoot: HTMLElement | null
+}
+
+/** One column of the strip: a topic or a DM conversation. Collapsed, a vertical tab. */
+export const StripColumn = memo(function StripColumn(props: Props) {
+  const sortable = useSortable({ id: props.entry.key })
+  const style = {
+    transform: CSS.Translate.toString(sortable.transform),
+    transition: sortable.transition,
+  }
+  const dragProps = { ...sortable.attributes, ...sortable.listeners }
+
+  return (
+    <div
+      ref={sortable.setNodeRef}
+      style={style}
+      className={cn('h-full shrink-0', sortable.isDragging && 'z-10 opacity-60 shadow-2xl')}
+    >
+      {props.entry.collapsed ? (
+        <CollapsedTab {...props} dragProps={dragProps} />
+      ) : (
+        <ExpandedColumn {...props} dragProps={dragProps} setHandleRef={sortable.setActivatorNodeRef} />
+      )}
+    </div>
+  )
+})
+
+type DragProps = Record<string, unknown>
+
+function CollapsedTab(props: Props & { dragProps: DragProps }) {
+  const { account, entry } = props
+  return (
+    <button
+      {...props.dragProps}
+      onClick={() => setCollapsed(account.id, entry.key, false)}
+      title={`Expand ${entry.title || 'general chat'}`}
+      className="flex h-full flex-col items-center gap-2 border-r py-3 text-muted-foreground hover:bg-white/[0.03] hover:text-foreground"
+      style={{ width: TAB_WIDTH }}
+    >
+      {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
+      {entry.unread > 0 && (
+        <span className="rounded-full bg-sky-500/15 px-1 text-[10px] font-medium text-sky-300 tabular-nums">
+          {entry.unread}
+        </span>
+      )}
+      <span
+        className={cn(
+          'min-h-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-medium',
+          entry.unread > 0 && 'text-foreground',
+          entry.title === '' && 'italic',
+        )}
+        style={{ writingMode: 'vertical-rl' }}
+      >
+        {entry.title || 'general chat'}
+      </span>
+    </button>
+  )
+}
+
+function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el: HTMLElement | null) => void }) {
+  const { account, entry, focused } = props
+  const accountId = account.id
+  const key = narrowKey(entry.narrow)
+  // Keep one spec object per narrow, so that effects run only when it changes.
+  const spec = useStable(entry.narrow, `${key}|${entry.narrow.kind === 'stream' ? entry.narrow.topic : ''}`)
+
+  const status = useApp((s) => s.sessions[accountId]?.status)
+  const selfId = useApp((s) => s.sessions[accountId]?.userId ?? 0)
+  const narrow = useApp((s) => s.sessions[accountId]?.narrows[key])
+  const messages = useApp((s) => s.sessions[accountId]?.messages)
+  const users = useApp((s) => s.sessions[accountId]?.users)
+
+  const rootRef = useRef<HTMLElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const seen = useSeen(rootRef, props.scrollRoot)
+
+  useEffect(() => {
+    if (!rootRef.current) return
+    return registerColumn(entry.key, { root: rootRef.current, composer: composerRef.current })
+  }, [entry.key])
+
+  useEffect(() => {
+    if (seen && status === 'live' && !narrow) void ensureNarrow(accountId, spec)
+  }, [seen, status, narrow, accountId, spec])
+
+  // Messages in the focused column count as read while the window has focus.
+  useEffect(() => {
+    if (!focused || !narrow?.foundNewest) return
+    const mark = () => document.hasFocus() && markNarrowRead(accountId, spec)
+    mark()
+    window.addEventListener('focus', mark)
+    return () => window.removeEventListener('focus', mark)
+  }, [focused, narrow?.ids, narrow?.foundNewest, accountId, spec])
+
+  const onLoadOlder = useCallback(() => void loadOlder(accountId, spec), [accountId, spec])
+  const onFocus = useCallback(() => focusColumn(accountId, entry.key), [accountId, entry.key])
+  const title = entry.title || 'general chat'
+
+  return (
+    <section
+      ref={rootRef}
+      onPointerDownCapture={onFocus}
+      className={cn('relative flex h-full flex-col border-r bg-background transition-colors', focused && 'bg-[color-mix(in_oklch,var(--background),white_1.8%)]')}
+      style={{ width: COLUMN_WIDTH }}
+    >
+      <div
+        className={cn('absolute inset-x-0 top-0 z-10 h-[2px] transition-opacity', focused ? 'opacity-100' : 'opacity-0')}
+        style={{ backgroundColor: props.color ?? 'var(--ring)' }}
+      />
+
+      <header
+        ref={props.setHandleRef}
+        {...props.dragProps}
+        // The header is the drag handle; it is not a button for the keyboard.
+        tabIndex={-1}
+        onDoubleClick={() => setCollapsed(accountId, entry.key, true)}
+        className="group/header flex h-10 shrink-0 cursor-grab items-center gap-1.5 border-b pr-2 pl-3.5 active:cursor-grabbing"
+      >
+        {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
+        <span className={cn('truncate text-[13px] font-medium', entry.title === '' && 'italic')} title={title}>
+          {title}
+        </span>
+        {entry.unread > 0 && (
+          <span className="rounded-full bg-sky-500/15 px-1.5 text-[11px] font-medium text-sky-300 tabular-nums">
+            {entry.unread}
+          </span>
+        )}
+        <div
+          className="ml-auto flex items-center opacity-0 transition-opacity group-hover/header:opacity-100"
+          // Buttons must not start a drag.
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <HeaderButton
+            label={entry.pinned ? 'Unpin' : 'Pin'}
+            onClick={() => (entry.pinned ? unpinColumn(accountId, entry.key) : pinColumn(accountId, entry.key))}
+          >
+            {entry.pinned ? <PinOff /> : <Pin />}
+          </HeaderButton>
+          <HeaderButton label="Hide" onClick={() => hideColumn(accountId, entry.key)}>
+            <EyeOff />
+          </HeaderButton>
+          <HeaderButton label="Collapse" onClick={() => setCollapsed(accountId, entry.key, true)}>
+            <ChevronsLeft />
+          </HeaderButton>
+        </div>
+      </header>
+
+      <MessageList
+        accountId={accountId}
+        realmUrl={account.realmUrl}
+        selfId={selfId}
+        narrow={narrow}
+        messages={messages ?? EMPTY}
+        users={users ?? EMPTY}
+        onLoadOlder={onLoadOlder}
+      />
+
+      <Composer
+        accountId={accountId}
+        ref={composerRef}
+        placeholder={spec.kind === 'dm' ? `Message ${title}` : `Reply in ${title}`}
+        onFocus={onFocus}
+        onSend={(content) => sendTo(accountId, spec, content)}
+      />
+    </section>
+  )
+}
+
+function HeaderButton(props: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={props.label}
+          onClick={props.onClick}
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5"
+        >
+          {props.children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{props.label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Returns `value` from the first render with this `id`. */
+function useStable<T>(value: T, id: string): T {
+  const [state, setState] = useState({ id, value })
+  if (state.id !== id) {
+    setState({ id, value })
+    return value
+  }
+  return state.value
+}
+
+/** True once the element comes within one column width of the visible strip. */
+function useSeen(ref: React.RefObject<HTMLElement | null>, root: HTMLElement | null): boolean {
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (seen || !el || !root) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setSeen(true)
+      },
+      { root, rootMargin: `0px ${COLUMN_WIDTH}px` },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, root, seen])
+  return seen
+}

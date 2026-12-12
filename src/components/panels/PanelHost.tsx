@@ -56,7 +56,7 @@ function PanelBody({ panel }: { panel: Panel }) {
     case 'user':
       return <UserPanel accountId={panel.accountId} userId={panel.userId} />
     case 'channel':
-      return <ChannelPanel accountId={panel.accountId} streamId={panel.streamId} />
+      return <ChannelPanel accountId={panel.accountId} streamId={panel.streamId} section={panel.section ?? 'general'} />
   }
 }
 

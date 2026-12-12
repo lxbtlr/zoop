@@ -36,3 +36,8 @@ export function timeAgo(unixSeconds: number, nowMs = Date.now()): string {
   if (d < 365) return `${Math.floor(d / 30)}mo`
   return `${Math.floor(d / 365)}y`
 }
+
+/** The message of an error, for a toast. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}

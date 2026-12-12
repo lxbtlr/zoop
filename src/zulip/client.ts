@@ -150,6 +150,8 @@ export class ZulipClient {
       'presence',
       'user_status',
       'user_settings',
+      'realm_user_groups',
+      'default_streams',
     ]
     const eventTypes = [
       'message',
@@ -167,6 +169,8 @@ export class ZulipClient {
       'user_status',
       'typing',
       'user_settings',
+      'user_group',
+      'default_streams',
     ]
     if (featureLevel >= 389) {
       fetchTypes.push('channel_folders')
@@ -222,6 +226,29 @@ export class ZulipClient {
   /** User ids of a stream's subscribers. */
   getStreamMembers(streamId: number): Promise<{ subscribers: number[] }> {
     return this.call('GET', `/streams/${streamId}/members`)
+  }
+
+  /**
+   * Changes a channel's settings. A group setting takes `{ new, old }`: the
+   * server refuses the change when `old` is not the current value.
+   */
+  updateStream(streamId: number, params: Params): Promise<unknown> {
+    return this.call('PATCH', `/streams/${streamId}`, params)
+  }
+
+  /** Archives a channel. */
+  archiveStream(streamId: number): Promise<unknown> {
+    return this.call('DELETE', `/streams/${streamId}`)
+  }
+
+  /** Subscribes users to an existing channel, by the channel's name. */
+  subscribeUsers(channelName: string, userIds: number[]): Promise<unknown> {
+    return this.call('POST', '/users/me/subscriptions', { subscriptions: [{ name: channelName }], principals: userIds })
+  }
+
+  /** Unsubscribes users from a channel, by the channel's name. */
+  unsubscribeUsers(channelName: string, userIds: number[]): Promise<unknown> {
+    return this.call('DELETE', '/users/me/subscriptions', { subscriptions: [channelName], principals: userIds })
   }
 
   /** All topics in a stream, most recent first. */

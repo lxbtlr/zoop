@@ -3,11 +3,14 @@ import { immer } from 'zustand/middleware/immer'
 import type { QueueStatus } from '@/zulip/event-queue'
 import type {
   ChannelFolder,
+  GroupSettingValue,
   Message,
   NotificationSettings,
+  PermissionSettingConfig,
   RealmEmoji,
   Subscription,
   User,
+  UserGroup,
   UserStatus,
   VisibilityPolicy,
 } from '@/zulip/types'
@@ -91,6 +94,14 @@ export type Session = {
   emojiDataUrl: string | null
   /** Message edit and delete rules of the organization. */
   realm: { allowEditing: boolean; editLimitSeconds: number | null; deleteLimitSeconds: number | null }
+  /** The user's role in the organization. */
+  role: { owner: boolean; admin: boolean; moderator: boolean; guest: boolean }
+  /** User groups, system groups included, by id. */
+  groups: Record<number, UserGroup>
+  /** Ids of the channels that new users join. */
+  defaultStreams: number[]
+  /** Organization settings that channel permissions use. */
+  org: OrgSettings
   /** Topic mute and follow settings, by stream id, then by topic key. */
   userTopics: Record<number, Record<string, VisibilityPolicy>>
   /** Unread stream message ids, by stream id, then by topic key. */
@@ -133,6 +144,21 @@ export type Session = {
   narrows: Record<string, NarrowState>
 }
 
+export type OrgSettings = {
+  topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'
+  /** -1 or null: forever. */
+  retentionDays: number | null
+  /** 2: Zulip Cloud Free, which has no retention settings. */
+  planType: number | null
+  webPublicEnabled: boolean
+  /** Organization group settings, by their names without the `realm_` prefix. */
+  groupSettings: Record<string, GroupSettingValue>
+  /** Limits on channel setting values, by setting name. */
+  channelSettingConfig: Record<string, PermissionSettingConfig>
+  maxNameLength: number
+  maxDescriptionLength: number
+}
+
 export type AppState = {
   /** True after the persisted state loads from disk. */
   hydrated: boolean
@@ -168,6 +194,19 @@ export const emptySession = (): Session => ({
   realmEmoji: {},
   emojiDataUrl: null,
   realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null },
+  role: { owner: false, admin: false, moderator: false, guest: false },
+  groups: {},
+  defaultStreams: [],
+  org: {
+    topicsPolicy: 'allow_empty_topic',
+    retentionDays: null,
+    planType: null,
+    webPublicEnabled: false,
+    groupSettings: {},
+    channelSettingConfig: {},
+    maxNameLength: 60,
+    maxDescriptionLength: 1024,
+  },
   userTopics: {},
   unread: {},
   unreadDm: {},

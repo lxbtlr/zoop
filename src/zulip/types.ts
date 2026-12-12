@@ -27,7 +27,54 @@ export type User = {
   is_bot: boolean
   is_active?: boolean
   timezone?: string
+  /** 100 owner, 200 administrator, 300 moderator, 400 member, 600 guest. */
+  role?: number
 }
+
+/**
+ * A group-setting value: a user group id, or the users and groups that
+ * together hold the permission.
+ */
+export type GroupSettingValue = number | { direct_members: number[]; direct_subgroups: number[] }
+
+export type UserGroup = {
+  id: number
+  name: string
+  description: string
+  /** Direct members only. Members of subgroups are not in this list. */
+  members: number[]
+  direct_subgroup_ids: number[]
+  is_system_group: boolean
+  deactivated?: boolean
+}
+
+/** The channel permission settings, in the order the web app shows them. */
+export const CHANNEL_GROUP_SETTINGS = [
+  'can_subscribe_group',
+  'can_add_subscribers_group',
+  'can_remove_subscribers_group',
+  'can_send_message_group',
+  'can_create_topic_group',
+  'can_move_messages_within_channel_group',
+  'can_move_messages_out_of_channel_group',
+  'can_resolve_topics_group',
+  'can_delete_any_message_group',
+  'can_delete_own_message_group',
+  'can_administer_channel_group',
+] as const
+
+export type ChannelGroupSetting = (typeof CHANNEL_GROUP_SETTINGS)[number]
+
+/** How the server limits the values of one permission setting. */
+export type PermissionSettingConfig = {
+  require_system_group: boolean
+  allow_internet_group: boolean
+  allow_nobody_group: boolean
+  allow_everyone_group: boolean
+  allowed_system_groups: string[]
+}
+
+export type TopicsPolicy = 'inherit' | 'allow_empty_topic' | 'disable_empty_topic' | 'empty_topic_only'
 
 export type Stream = {
   stream_id: number
@@ -36,7 +83,16 @@ export type Stream = {
   rendered_description?: string
   invite_only: boolean
   is_web_public?: boolean
-}
+  history_public_to_subscribers?: boolean
+  is_archived?: boolean
+  creator_id?: number | null
+  date_created?: number
+  stream_weekly_traffic?: number | null
+  /** Null: the organization's setting. -1: forever. */
+  message_retention_days?: number | null
+  topics_policy?: TopicsPolicy
+  default_push_notifications?: boolean
+} & Partial<Record<ChannelGroupSetting, GroupSettingValue>>
 
 export type ChannelFolder = {
   id: number
@@ -152,6 +208,28 @@ export type RegisterResponse = {
   email: string
   full_name: string
   realm_users: User[]
+  is_admin?: boolean
+  is_owner?: boolean
+  is_moderator?: boolean
+  is_guest?: boolean
+  realm_user_groups?: UserGroup[]
+  /** Ids of the channels that new users join. */
+  realm_default_streams?: number[]
+  realm_topics_policy?: 'allow_empty_topic' | 'disable_empty_topic'
+  /** -1 or null: forever. */
+  realm_message_retention_days?: number | null
+  realm_can_add_subscribers_group?: GroupSettingValue
+  realm_can_set_topics_policy_group?: GroupSettingValue
+  realm_can_set_delete_message_policy_group?: GroupSettingValue
+  realm_can_create_public_channel_group?: GroupSettingValue
+  realm_can_create_private_channel_group?: GroupSettingValue
+  realm_can_create_web_public_channel_group?: GroupSettingValue
+  realm_enable_spectator_access?: boolean
+  server_web_public_streams_enabled?: boolean
+  realm_plan_type?: number
+  server_supported_permission_settings?: { stream?: Record<string, PermissionSettingConfig> }
+  max_stream_name_length?: number
+  max_stream_description_length?: number
   /** System bots shared by all realms, such as Notification Bot. */
   cross_realm_bots?: User[]
   subscriptions: Subscription[]

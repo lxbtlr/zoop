@@ -1,5 +1,6 @@
 import type {
   ChannelFolder,
+  GroupSettingValue,
   Message,
   PresenceTimes,
   Reaction,
@@ -7,6 +8,7 @@ import type {
   RegisterResponse,
   Subscription,
   User,
+  UserGroup,
   VisibilityPolicy,
   ZulipEvent,
 } from '@/zulip/types'
@@ -39,6 +41,28 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
     allowEditing: snap.realm_allow_message_editing ?? true,
     editLimitSeconds: snap.realm_message_content_edit_limit_seconds ?? null,
     deleteLimitSeconds: snap.realm_message_content_delete_limit_seconds ?? null,
+  }
+  s.role = {
+    owner: !!snap.is_owner,
+    admin: !!snap.is_admin,
+    moderator: !!snap.is_moderator,
+    guest: !!snap.is_guest,
+  }
+  for (const g of snap.realm_user_groups ?? []) s.groups[g.id] = g
+  s.defaultStreams = [...(snap.realm_default_streams ?? [])]
+  const groupSettings: Record<string, GroupSettingValue> = {}
+  for (const [key, value] of Object.entries(snap)) {
+    if (key.startsWith('realm_can_') && key.endsWith('_group')) groupSettings[key.slice('realm_'.length)] = value as GroupSettingValue
+  }
+  s.org = {
+    topicsPolicy: snap.realm_topics_policy ?? s.org.topicsPolicy,
+    retentionDays: snap.realm_message_retention_days ?? null,
+    planType: snap.realm_plan_type ?? null,
+    webPublicEnabled: !!snap.server_web_public_streams_enabled && !!snap.realm_enable_spectator_access,
+    groupSettings,
+    channelSettingConfig: snap.server_supported_permission_settings?.stream ?? {},
+    maxNameLength: snap.max_stream_name_length ?? s.org.maxNameLength,
+    maxDescriptionLength: snap.max_stream_description_length ?? s.org.maxDescriptionLength,
   }
   for (const t of snap.user_topics ?? []) setTopicPolicy(s, t.stream_id, t.topic_name, t.visibility_policy)
 
@@ -371,7 +395,14 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
     case 'stream': {
       if (e.op === 'update') {
         const sub = s.subscriptions[e.stream_id as number]
-        if (sub) (sub as Record<string, unknown>)[e.property as string] = e.value
+        if (sub) {
+          ;(sub as Record<string, unknown>)[e.property as string] = e.value
+          // A description change carries its HTML; a privacy change carries
+          // the history and web-public settings.
+          for (const extra of ['rendered_description', 'history_public_to_subscribers', 'is_web_public'] as const) {
+            if (extra in e) (sub as Record<string, unknown>)[extra] = e[extra]
+          }
+        }
       } else if (e.op === 'delete') {
         for (const st of e.streams as { stream_id: number }[]) delete s.subscriptions[st.stream_id]
       }
@@ -451,12 +482,55 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       const person = e.person as Partial<User> & { user_id: number }
       if (e.op === 'add') s.users[person.user_id] = person as User
       else if (e.op === 'update' && s.users[person.user_id]) Object.assign(s.users[person.user_id], person)
+      if (e.op === 'update' && person.user_id === s.userId && typeof person.role === 'number') {
+        const r = person.role
+        s.role = { ...s.role, owner: r === 100, admin: r <= 200, moderator: r === 300, guest: r === 600 }
+      }
       else if (e.op === 'remove' && s.users[person.user_id]) s.users[person.user_id].is_active = false
       break
     }
 
     case 'realm': {
-      if (e.op === 'update' && e.property === 'name') return { realmName: e.value as string }
+      const data: Record<string, unknown> =
+        e.op === 'update_dict' ? ((e.data ?? {}) as Record<string, unknown>) : e.op === 'update' ? { [e.property as string]: e.value } : {}
+      for (const [key, value] of Object.entries(data)) {
+        if (key.startsWith('can_') && key.endsWith('_group')) s.org.groupSettings[key] = value as GroupSettingValue
+        else if (key === 'topics_policy') s.org.topicsPolicy = value as Session['org']['topicsPolicy']
+        else if (key === 'message_retention_days') s.org.retentionDays = value as number | null
+        else if (key === 'plan_type') s.org.planType = value as number
+      }
+      if (typeof data.name === 'string') return { realmName: data.name }
+      break
+    }
+
+    case 'user_group': {
+      const id = e.group_id as number
+      const group = s.groups[id]
+      if (e.op === 'add') {
+        const g = e.group as UserGroup
+        s.groups[g.id] = g
+      } else if (e.op === 'remove') {
+        delete s.groups[id]
+      } else if (!group) {
+        break
+      } else if (e.op === 'update') {
+        Object.assign(group, e.data as Partial<UserGroup>)
+      } else if (e.op === 'add_members') {
+        group.members = [...new Set([...group.members, ...(e.user_ids as number[])])]
+      } else if (e.op === 'remove_members') {
+        const gone = new Set(e.user_ids as number[])
+        group.members = group.members.filter((u) => !gone.has(u))
+      } else if (e.op === 'add_subgroups') {
+        group.direct_subgroup_ids = [...new Set([...group.direct_subgroup_ids, ...(e.direct_subgroup_ids as number[])])]
+      } else if (e.op === 'remove_subgroups') {
+        const gone = new Set(e.direct_subgroup_ids as number[])
+        group.direct_subgroup_ids = group.direct_subgroup_ids.filter((g) => !gone.has(g))
+      }
+      break
+    }
+
+    case 'default_streams': {
+      s.defaultStreams = [...(e.default_streams as number[])]
       break
     }
   }

@@ -42,9 +42,14 @@ export function Strip({ account }: { account: Account }) {
         <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
         <span className="truncate font-medium">{meta.title}</span>
         <ColumnCount accountId={account.id} view={view} />
-        <LayoutSwitch className="ml-auto" />
+        {view !== 'dm' && <LayoutSwitch className="ml-auto" />}
         {canCompose && (
-          <Button variant="ghost" size="sm" onClick={() => setDraftOpen(account.id, true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(view === 'dm' && 'ml-auto')}
+            onClick={() => setDraftOpen(account.id, true)}
+          >
             <Plus />
             {streamId === null ? 'New message' : 'New topic'}
           </Button>
@@ -113,7 +118,8 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
   const topics = useApp((s) => (streamId === null ? undefined : s.sessions[account.id]?.topics[streamId]))
   const focusedKey = useApp((s) => s.focusedColumn[account.id])
   const draftOpen = useApp((s) => s.draftOpen[account.id] ?? false)
-  const layout = useApp((s) => s.layout)
+  // Direct messages always show one conversation at a time.
+  const layout = useApp((s) => (view === 'dm' ? 'focus' : s.layout))
 
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
   const [pointerInside, setPointerInside] = useState(false)

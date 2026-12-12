@@ -270,10 +270,9 @@ function FixedViews(props: { accountId: string; session: Session; activeView: Vi
 function DmSection(props: { account: Account; session: Session; collapsed: boolean; active: boolean }) {
   const { account, session } = props
   const focusedKey = useApp((s) => s.focusedColumn[account.id])
-  const conversations = useMemo(
-    () => Object.values(session.dms).sort((a, b) => b.maxId - a.maxId).slice(0, DM_LIST_SIZE),
-    [session.dms],
-  )
+  const [showAll, setShowAll] = useState(false)
+  const all = useMemo(() => Object.values(session.dms).sort((a, b) => b.maxId - a.maxId), [session.dms])
+  const conversations = showAll ? all : all.slice(0, DM_LIST_SIZE)
 
   function open(userIds: number[]) {
     const key = openDm(account.id, userIds)
@@ -328,6 +327,14 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
           </button>
         )
       })}
+      {all.length > DM_LIST_SIZE && (
+        <button
+          onClick={() => setShowAll(!showAll)}
+          className="flex h-6 w-full items-center rounded-md px-2 text-left text-[12px] text-muted-foreground/70 hover:text-foreground"
+        >
+          {showAll ? 'Show fewer' : `Show all ${all.length}`}
+        </button>
+      )}
     </Section>
   )
 }

@@ -110,6 +110,8 @@ export type Session = {
   presenceLastUpdateId: number
   /** User statuses (text and emoji), by user id. */
   userStatus: Record<number, UserStatus>
+  /** Subscriber user ids, by stream id, for channels that were opened. */
+  subscribers: Record<number, number[]>
   /** The user's notification settings. */
   settings: NotificationSettings
   /** Users typing, by conversation key, then by user id: when the indicator expires (ms). */
@@ -149,6 +151,8 @@ export type AppState = {
   rightSidebarOpen: boolean
   /** Columns: all columns side by side. Focus: one conversation, full width. */
   layout: 'columns' | 'focus'
+  /** What the right sidebar shows. */
+  rightSidebarTab: 'people' | 'topics'
   /** True while the add-organization flow shows over the signed-in app. */
   addingAccount: boolean
   paletteOpen: boolean
@@ -175,6 +179,7 @@ export const emptySession = (): Session => ({
   presenceLastUpdateId: -1,
   userStatus: {},
   typing: {},
+  subscribers: {},
   // Zulip's defaults, until /register sends the user's own settings.
   settings: {
     enable_desktop_notifications: true,
@@ -217,6 +222,7 @@ export const useApp = create<AppState>()(
     leftSidebarOpen: true,
     rightSidebarOpen: false,
     layout: 'columns',
+    rightSidebarTab: 'people',
     addingAccount: false,
     paletteOpen: false,
   })),

@@ -208,6 +208,11 @@ export class ZulipClient {
     })
   }
 
+  /** User ids of a stream's subscribers. */
+  getStreamMembers(streamId: number): Promise<{ subscribers: number[] }> {
+    return this.call('GET', `/streams/${streamId}/members`)
+  }
+
   /** All topics in a stream, most recent first. */
   getStreamTopics(streamId: number): Promise<{ topics: { name: string; max_id: number }[] }> {
     return this.call('GET', `/users/me/${streamId}/topics`)

@@ -64,6 +64,7 @@ export async function boot(): Promise<void> {
     s.leftSidebarOpen = saved.leftSidebarOpen ?? true
     s.rightSidebarOpen = saved.rightSidebarOpen ?? false
     s.layout = saved.layout ?? 'columns'
+    s.rightSidebarTab = saved.rightSidebarTab ?? 'people'
     s.hydrated = true
   })
   startPersisting()
@@ -433,6 +434,28 @@ export async function ensureTopics(accountId: string, streamId: number): Promise
   }
 }
 
+const loadingSubscribers = new Set<string>()
+
+/** Loads a channel's subscribers once per session. Events keep them current. */
+export async function ensureSubscribers(accountId: string, streamId: number): Promise<void> {
+  const client = clientFor(accountId)
+  const session = useApp.getState().sessions[accountId]
+  const key = `${accountId}/${streamId}`
+  if (!client || session?.status !== 'live' || session.subscribers[streamId] || loadingSubscribers.has(key)) return
+  loadingSubscribers.add(key)
+  try {
+    const { subscribers } = await client.getStreamMembers(streamId)
+    setApp((s) => {
+      const sess = s.sessions[accountId]
+      if (sess) sess.subscribers[streamId] = subscribers
+    })
+  } catch {
+    // The list shows without the channel section.
+  } finally {
+    loadingSubscribers.delete(key)
+  }
+}
+
 /** Loads the newest messages of all conversations once per session, for Recent. */
 export async function ensureRecent(accountId: string): Promise<void> {
   const client = clientFor(accountId)
@@ -570,7 +593,10 @@ export function focusColumn(accountId: string, key: string | null): void {
 export function setLayout(layout: 'columns' | 'focus'): void {
   setApp((s) => {
     s.layout = layout
-    if (layout === 'focus') s.rightSidebarOpen = true
+    if (layout === 'focus') {
+      s.rightSidebarOpen = true
+      s.rightSidebarTab = 'topics'
+    }
   })
 }
 

@@ -343,6 +343,16 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       } else if (e.op === 'update') {
         const sub = s.subscriptions[e.stream_id as number]
         if (sub) (sub as Record<string, unknown>)[e.property as string] = e.value
+      } else if (e.op === 'peer_add' || e.op === 'peer_remove') {
+        // Plural fields from feature level 35; the singular ones before.
+        const streamIds = (e.stream_ids as number[] | undefined) ?? [e.stream_id as number]
+        const userIds = (e.user_ids as number[] | undefined) ?? [e.user_id as number]
+        for (const sid of streamIds) {
+          const list = s.subscribers[sid]
+          if (!list) continue
+          s.subscribers[sid] =
+            e.op === 'peer_add' ? [...new Set([...list, ...userIds])] : list.filter((id) => !userIds.includes(id))
+        }
       }
       break
     }

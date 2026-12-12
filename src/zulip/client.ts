@@ -1,0 +1,190 @@
+import { fetch } from '@tauri-apps/plugin-http'
+import type {
+  GetMessagesResponse,
+  Narrow,
+  RegisterResponse,
+  ServerSettings,
+  User,
+  ZulipEvent,
+} from './types'
+
+/** An error that the Zulip server returned, or a transport failure. */
+export class ZulipError extends Error {
+  readonly code: string
+  readonly status: number
+
+  constructor(message: string, code: string, status: number) {
+    super(message)
+    this.name = 'ZulipError'
+    this.code = code
+    this.status = status
+  }
+}
+
+type Params = Record<string, string | number | boolean | object | undefined>
+
+/** Normalizes user input such as `chat.zulip.org` to `https://chat.zulip.org`. */
+export function normalizeRealmUrl(input: string): string {
+  let value = input.trim()
+  if (!/^https?:\/\//i.test(value)) value = `https://${value}`
+  const url = new URL(value)
+  return url.origin
+}
+
+function encodeParams(params: Params): URLSearchParams {
+  const out = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue
+    // Zulip expects JSON for structured values and for booleans.
+    out.set(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  return out
+}
+
+function basicAuth(email: string, apiKey: string): string {
+  const bytes = new TextEncoder().encode(`${email}:${apiKey}`)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return `Basic ${btoa(binary)}`
+}
+
+async function request<T>(
+  realmUrl: string,
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  params: Params = {},
+  opts: { auth?: string; signal?: AbortSignal } = {},
+): Promise<T> {
+  const body = encodeParams(params)
+  let url = `${realmUrl}/api/v1${path}`
+  const headers: Record<string, string> = {}
+  if (opts.auth) headers.Authorization = opts.auth
+
+  let init: RequestInit = { method, headers, signal: opts.signal }
+  if (method === 'GET' || method === 'DELETE') {
+    const qs = body.toString()
+    if (qs) url += `?${qs}`
+  } else {
+    headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    init = { ...init, body: body.toString() }
+  }
+
+  let res: Response
+  try {
+    res = await fetch(url, init)
+  } catch (err) {
+    if (opts.signal?.aborted) throw err
+    throw new ZulipError(`Cannot reach ${realmUrl}: ${String(err)}`, 'NETWORK', 0)
+  }
+
+  let data: { result?: string; msg?: string; code?: string } & Record<string, unknown>
+  try {
+    data = await res.json()
+  } catch {
+    throw new ZulipError(`Unexpected response from server (HTTP ${res.status})`, 'BAD_RESPONSE', res.status)
+  }
+  if (!res.ok || data.result !== 'success') {
+    throw new ZulipError(data.msg ?? `HTTP ${res.status}`, data.code ?? 'UNKNOWN', res.status)
+  }
+  return data as T
+}
+
+export function getServerSettings(realmUrl: string): Promise<ServerSettings> {
+  return request<ServerSettings>(realmUrl, 'GET', '/server_settings')
+}
+
+export function fetchApiKey(
+  realmUrl: string,
+  username: string,
+  password: string,
+): Promise<{ api_key: string; email: string; user_id: number }> {
+  return request(realmUrl, 'POST', '/fetch_api_key', { username, password })
+}
+
+export type Credentials = { realmUrl: string; email: string; apiKey: string }
+
+/** Authenticated client for one account on one Zulip server. */
+export class ZulipClient {
+  readonly realmUrl: string
+  private readonly auth: string
+
+  constructor(creds: Credentials) {
+    this.realmUrl = creds.realmUrl
+    this.auth = basicAuth(creds.email, creds.apiKey)
+  }
+
+  private call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, params?: Params, signal?: AbortSignal) {
+    return request<T>(this.realmUrl, method, path, params, { auth: this.auth, signal })
+  }
+
+  /** Makes a relative server URL (avatars, uploads, emoji) absolute. */
+  resolveUrl(url: string): string {
+    return new URL(url, this.realmUrl).toString()
+  }
+
+  getOwnUser(): Promise<User & { result: string }> {
+    return this.call('GET', '/users/me')
+  }
+
+  register(): Promise<RegisterResponse> {
+    return this.call('POST', '/register', {
+      apply_markdown: true,
+      client_gravatar: false,
+      slim_presence: true,
+      include_subscribers: false,
+      fetch_event_types: ['realm', 'realm_user', 'subscription', 'message', 'update_message_flags'],
+      event_types: [
+        'message',
+        'update_message',
+        'delete_message',
+        'update_message_flags',
+        'subscription',
+        'stream',
+        'realm_user',
+        'realm',
+      ],
+      client_capabilities: {
+        notification_settings_null: true,
+        bulk_message_deletion: true,
+        user_avatar_url_field_optional: false,
+      },
+    })
+  }
+
+  getEvents(queueId: string, lastEventId: number, signal: AbortSignal): Promise<{ events: ZulipEvent[] }> {
+    return this.call('GET', '/events', { queue_id: queueId, last_event_id: lastEventId }, signal)
+  }
+
+  deleteQueue(queueId: string): Promise<unknown> {
+    return this.call('DELETE', '/events', { queue_id: queueId })
+  }
+
+  getMessages(args: {
+    narrow: Narrow
+    anchor: number | 'newest' | 'oldest' | 'first_unread'
+    numBefore: number
+    numAfter: number
+  }): Promise<GetMessagesResponse> {
+    return this.call('GET', '/messages', {
+      narrow: args.narrow,
+      anchor: String(args.anchor),
+      num_before: args.numBefore,
+      num_after: args.numAfter,
+      apply_markdown: true,
+      client_gravatar: false,
+    })
+  }
+
+  /** All topics in a stream, most recent first. */
+  getStreamTopics(streamId: number): Promise<{ topics: { name: string; max_id: number }[] }> {
+    return this.call('GET', `/users/me/${streamId}/topics`)
+  }
+
+  sendStreamMessage(streamId: number, topic: string, content: string): Promise<{ id: number }> {
+    return this.call('POST', '/messages', { type: 'stream', to: streamId, topic, content })
+  }
+
+  markRead(messageIds: number[]): Promise<unknown> {
+    return this.call('POST', '/messages/flags', { messages: messageIds, op: 'add', flag: 'read' })
+  }
+}

@@ -1,0 +1,73 @@
+import { PanelLeft, PanelRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
+import { isMac, modKey } from '@/lib/platform'
+import { setApp, useApp } from '@/state/store'
+
+/** Width that the macOS traffic lights occupy, from the left window edge. */
+const TRAFFIC_LIGHT_INSET = 86
+
+export function TitleBar({ children }: { children?: ReactNode }) {
+  const leftOpen = useApp((s) => s.leftSidebarOpen)
+  const rightOpen = useApp((s) => s.rightSidebarOpen)
+
+  return (
+    <header
+      data-tauri-drag-region
+      className="flex h-11 shrink-0 items-center gap-1 pr-2"
+      style={{ paddingLeft: isMac ? TRAFFIC_LIGHT_INSET : 8 }}
+    >
+      <ChromeButton
+        label="Toggle sidebar"
+        shortcut={`${modKey}\\`}
+        active={leftOpen}
+        onClick={() => setApp((s) => void (s.leftSidebarOpen = !s.leftSidebarOpen))}
+      >
+        <PanelLeft />
+      </ChromeButton>
+
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 px-2">
+        {children}
+      </div>
+
+      <ChromeButton
+        label="Toggle details"
+        shortcut={`${modKey}⇧\\`}
+        active={rightOpen}
+        onClick={() => setApp((s) => void (s.rightSidebarOpen = !s.rightSidebarOpen))}
+      >
+        <PanelRight />
+      </ChromeButton>
+    </header>
+  )
+}
+
+function ChromeButton(props: {
+  label: string
+  shortcut?: string
+  active?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={props.label}
+          onClick={props.onClick}
+          className={cn('text-muted-foreground', props.active && 'text-foreground')}
+        >
+          {props.children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {props.label}
+        {props.shortcut && <span className="ml-2 text-muted-foreground">{props.shortcut}</span>}
+      </TooltipContent>
+    </Tooltip>
+  )
+}

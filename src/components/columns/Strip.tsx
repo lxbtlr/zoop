@@ -13,7 +13,7 @@ import { ensureRecent, ensureTopics, focusColumn, setDraftOpen, setLayout, setPi
 import type { StripEntry } from '@/state/strip'
 import { setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
-import { StripColumn } from './StripColumn'
+import { COLUMN_WIDTH, StripColumn } from './StripColumn'
 
 /** The main panel: a header for the selected view and its columns. */
 export function Strip({ account }: { account: Account }) {
@@ -266,7 +266,7 @@ function StripSkeleton() {
   return (
     <div className="flex flex-1 gap-px overflow-hidden">
       {Array.from({ length: 4 }, (_, i) => (
-        <div key={i} className="w-[380px] shrink-0 space-y-3 border-r p-4">
+        <div key={i} className="shrink-0 space-y-3 border-r p-4" style={{ width: COLUMN_WIDTH }}>
           <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
           <div className="h-3 w-5/6 animate-pulse rounded bg-muted/60" />
           <div className="h-3 w-2/3 animate-pulse rounded bg-muted/60" />

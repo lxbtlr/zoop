@@ -25,7 +25,7 @@ import { PresenceDot } from '@/components/shell/Presence'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 
-export const COLUMN_WIDTH = 380
+export const COLUMN_WIDTH = 440
 
 /** Side padding that centers content at most 650px wide, as in the focus layout. */
 export const FOCUS_PADDING = 'px-[max(0.875rem,calc((100%-650px)/2))]'

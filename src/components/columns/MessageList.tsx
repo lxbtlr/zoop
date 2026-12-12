@@ -267,7 +267,7 @@ function ConversationHeader(props: { accountId: string; message: Message; onOpen
 
 function DayDivider({ timestamp }: { timestamp: number }) {
   return (
-    <div className="flex items-center gap-3 px-4 pt-4 pb-1">
+    <div className="flex items-center gap-3 px-4 pt-4 pb-1 max-md:px-1.5">
       <div className="h-px flex-1 bg-border" />
       <span className="text-[0.6875rem] font-medium text-muted-foreground">{formatDay(timestamp)}</span>
       <div className="h-px flex-1 bg-border" />
@@ -320,7 +320,7 @@ const MessageRow = memo(function MessageRow(props: {
       data-narrow-key={props.narrowKey}
       title={m.local_echo ? 'Sending…' : undefined}
       className={cn(
-        'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025]',
+        'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
         grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',
         m.local_echo && 'opacity-60',

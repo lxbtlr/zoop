@@ -30,8 +30,11 @@ import { TopicSwitcher } from './TopicSwitcher'
 
 export const COLUMN_WIDTH = 440
 
-/** Side padding that centers content at most 650px wide, as in the focus layout. */
-export const FOCUS_PADDING = 'px-[max(0.875rem,calc((100%-650px)/2))]'
+/**
+ * Side padding that centers content at most 650px wide, as in the focus
+ * layout. A phone screen is narrow, so the padding there is small.
+ */
+export const FOCUS_PADDING = 'px-[max(0.875rem,calc((100%-650px)/2))] max-md:px-2'
 export const TAB_WIDTH = 36
 
 const EMPTY = {}

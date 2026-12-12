@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { fetch } from '@tauri-apps/plugin-http'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
-import { openUrl } from '@tauri-apps/plugin-opener'
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { load, type Store } from '@tauri-apps/plugin-store'
 import type { Platform } from './types'
 
@@ -46,4 +46,13 @@ export const platform: Platform = {
       .setBadgeCount(count > 0 ? count : undefined)
       .catch(() => {}),
   openUrl: (url) => void openUrl(url),
+  // The webview cancels downloads, so the bytes go to a Rust command.
+  saveFile: async (url, name) => {
+    // Blob URLs exist only in the webview; the plugin fetches the rest.
+    const res = await (url.startsWith('blob:') ? globalThis.fetch(url) : fetch(url))
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    return invoke<string>('save_download', bytes, { headers: { 'x-filename': encodeURIComponent(name) } })
+  },
+  revealFile: (path) => void revealItemInDir(path).catch(() => {}),
 }

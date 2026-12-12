@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ContextMenuHost } from '@/components/ContextMenuHost'
 import { DialogHost } from '@/components/dialogs/DialogHost'
+import { ImageViewer } from '@/components/ImageViewer'
 import { PanelHost } from '@/components/panels/PanelHost'
 import { LoginView } from '@/components/login/LoginView'
 import { AppShell } from '@/components/shell/AppShell'
@@ -53,6 +54,7 @@ export default function App() {
       <ContextMenuHost />
       <DialogHost />
       <PanelHost />
+      <ImageViewer />
       <Toaster theme="dark" position="bottom-right" />
     </TooltipProvider>
   )

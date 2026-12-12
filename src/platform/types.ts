@@ -32,4 +32,12 @@ export type Platform = {
   setBadge: (count: number) => void
   /** Opens a URL in the user's browser. */
   openUrl: (url: string) => void
+  /**
+   * Saves the file at `url` (http(s) or blob) under `name`. Returns the saved
+   * path, or null when the platform cannot save files and opened the URL in
+   * a new tab instead.
+   */
+  saveFile: (url: string, name: string) => Promise<string | null>
+  /** Shows a saved file in the file manager. */
+  revealFile: (path: string) => void
 }

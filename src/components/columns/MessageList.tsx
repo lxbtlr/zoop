@@ -4,6 +4,7 @@ import { UserAvatar } from '@/components/shell/Identity'
 import { StatusEmoji } from '@/components/shell/Presence'
 import { formatDay, formatTime, sameDay } from '@/lib/format'
 import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
+import { openImageFromClick } from '@/lib/image-viewer'
 import { openExternalLink } from '@/lib/links'
 import { cn } from '@/lib/utils'
 import { actionsFor, runAction } from '@/actions/registry'
@@ -165,7 +166,7 @@ export function MessageList(props: Props) {
           // A press on the scrollbar, which lies right of the content box.
           if (e.nativeEvent.offsetX > e.currentTarget.clientWidth) noteUserScroll()
         }}
-        onClick={openExternalLink}
+        onClick={(e) => openImageFromClick(e, props.accountId, realmUrl) || openExternalLink(e)}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
         <div ref={contentRef} className={cn('flex flex-col pb-2', props.contentClassName)}>

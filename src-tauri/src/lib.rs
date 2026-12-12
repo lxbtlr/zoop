@@ -1,3 +1,4 @@
+mod downloads;
 mod secrets;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,6 +22,7 @@ pub fn run() {
             secrets::secret_set,
             secrets::secret_get,
             secrets::secret_delete,
+            downloads::save_download,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -182,6 +182,8 @@
   & img:not(.emoji) { @apply h-auto max-w-full rounded-md; }
   & img:not(.emoji):not([width]) { @apply max-h-60 w-auto; }
   & .message_inline_image { @apply my-1; }
+  /* A click opens the image viewer. */
+  & .message_inline_image img { cursor: zoom-in; }
   & .message_embed, & .message_inline_ref { @apply hidden; }
   & table { @apply my-1 border-collapse text-[12px]; }
   & th, & td { @apply border px-2 py-1; }

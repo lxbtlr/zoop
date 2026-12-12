@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Plus, Users, X } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { UserAvatar } from '@/components/shell/Identity'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -49,26 +49,51 @@ export function SelectMenu<T extends string | number>(props: {
 
 export type PickerItem = { key: string; label: string; detail?: string; avatar?: { src: string | null; name: string }; group?: boolean }
 
-/** A searchable list in a popover. Picking an item closes it. */
-export function Picker(props: { label: string; items: PickerItem[]; onPick: (key: string) => void; placeholder?: string }) {
+/** Matches a picker renders at most. A search narrows the rest. */
+const PICKER_LIMIT = 50
+const collator = new Intl.Collator()
+
+/**
+ * A searchable list in a popover. Picking an item closes it. The picker
+ * filters the items itself and renders only the first matches, because an
+ * organization can have tens of thousands of users.
+ */
+export function Picker(props: { label: string; items: () => PickerItem[]; onPick: (key: string) => void; placeholder?: string }) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  // The items exist only while the picker is open.
+  const items = useMemo(() => (open ? props.items() : []), [open, props])
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return items
+    return items.filter((item) => item.label.toLowerCase().includes(q) || item.detail?.toLowerCase().includes(q))
+  }, [items, query])
+  const shown = matches.slice(0, PICKER_LIMIT)
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery('')
+      }}
+    >
       <PopoverTrigger className="flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-foreground/5 hover:text-foreground">
         <Plus className="size-3.5" />
         {props.label}
       </PopoverTrigger>
       <PopoverContent className="p-0">
-        <Command>
-          <CommandInput placeholder={props.placeholder ?? 'Search…'} />
+        <Command shouldFilter={false}>
+          <CommandInput value={query} onValueChange={setQuery} placeholder={props.placeholder ?? 'Search…'} />
           <CommandList>
             <CommandEmpty>No matches.</CommandEmpty>
-            {props.items.map((item) => (
+            {shown.map((item) => (
               <CommandItem
                 key={item.key}
-                value={`${item.label} ${item.detail ?? ''} ${item.key}`}
+                value={item.key}
                 onSelect={() => {
                   setOpen(false)
+                  setQuery('')
                   props.onPick(item.key)
                 }}
                 className="text-[13px]"
@@ -82,6 +107,11 @@ export function Picker(props: { label: string; items: PickerItem[]; onPick: (key
                 {item.detail && <span className="ml-auto truncate text-[11px] text-muted-foreground">{item.detail}</span>}
               </CommandItem>
             ))}
+            {matches.length > shown.length && (
+              <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
+                {matches.length - shown.length} more. Type to narrow the list.
+              </div>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -123,7 +153,7 @@ export function GroupSettingInput(props: { accountId: string; streamId: number; 
     if (g.name === 'role:everyone' && config?.allow_everyone_group === false) return false
     return !config?.allowed_system_groups?.length || config.allowed_system_groups.includes(g.name)
   }
-  const options: PickerItem[] = [
+  const options = (): PickerItem[] => [
     ...Object.values(session.groups)
       .filter((g) => groupAllowed(g.id) && !groups.includes(g.id))
       .sort((a, b) => Number(b.is_system_group) - Number(a.is_system_group) || a.name.localeCompare(b.name))
@@ -132,7 +162,7 @@ export function GroupSettingInput(props: { accountId: string; streamId: number; 
       ? []
       : Object.values(session.users)
           .filter((u) => u.is_active !== false && !users.includes(u.user_id))
-          .sort((a, b) => a.full_name.localeCompare(b.full_name))
+          .sort((a, b) => collator.compare(a.full_name, b.full_name))
           .map((u) => ({
             key: `u${u.user_id}`,
             label: u.full_name,

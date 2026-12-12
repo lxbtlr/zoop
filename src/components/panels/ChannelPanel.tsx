@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ui } from '@/components/dialogs/ui'
 import { UserAvatar } from '@/components/shell/Identity'
+import { VirtualList } from '@/components/VirtualList'
 import { PresenceDot } from '@/components/shell/Presence'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -346,6 +347,8 @@ function Personal({ accountId, streamId, session, sub }: SectionProps) {
 // --- Subscribers -------------------------------------------------------------------
 
 const RANK = { active: 0, idle: 1, offline: 2 }
+const SUBSCRIBER_ROW = 40
+const collator = new Intl.Collator()
 
 function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
   const realmUrl = useApp((s) => s.accounts.find((a) => a.id === accountId)?.realmUrl ?? '')
@@ -363,7 +366,7 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
           (a, b) =>
             Number(session.users[a].is_bot) - Number(session.users[b].is_bot) ||
             RANK[presenceOf(session, a)] - RANK[presenceOf(session, b)] ||
-            session.users[a].full_name.localeCompare(session.users[b].full_name),
+            collator.compare(session.users[a].full_name, session.users[b].full_name),
         ),
     [session, loaded],
   )
@@ -371,19 +374,19 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
   const canAdd = canSubscribeOthers(session, sub) && !sub.is_archived
   const canRemove = canUnsubscribeOthers(session, sub) && !sub.is_archived
 
-  const candidates: PickerItem[] = useMemo(() => {
+  const candidates = (): PickerItem[] => {
     if (!canAdd || !loaded) return []
     const current = new Set(loaded)
     return Object.values(session.users)
       .filter((u) => u.is_active !== false && !current.has(u.user_id))
-      .sort((a, b) => Number(a.is_bot) - Number(b.is_bot) || a.full_name.localeCompare(b.full_name))
+      .sort((a, b) => Number(a.is_bot) - Number(b.is_bot) || collator.compare(a.full_name, b.full_name))
       .map((u) => ({
         key: String(u.user_id),
         label: u.full_name,
         detail: u.email,
         avatar: { src: u.avatar_url ? new URL(u.avatar_url, realmUrl).toString() : null, name: u.full_name },
       }))
-  }, [canAdd, loaded, session.users, realmUrl])
+  }
 
   const add = (key: string) => {
     clientFor(accountId)!
@@ -402,38 +405,45 @@ function Subscribers({ accountId, streamId, session, sub }: SectionProps) {
         <h3 className="text-[13px] font-medium">Subscribers{loaded ? ` (${subscribers.length})` : ''}</h3>
         <div className="ml-auto">{canAdd && loaded && <Picker label="Add subscribers" items={candidates} onPick={add} placeholder="Search users…" />}</div>
       </div>
-      <div className="divide-y rounded-lg border">
+      <div className="rounded-lg border">
         {!loaded && <PanelRow label="Loading…" />}
-        {subscribers.map((id) => {
-          const u = session.users[id]
-          return (
-            <div key={id} className="group flex h-10 items-center hover:bg-foreground/5">
-              <button
-                data-ctx="user"
-                data-user-id={id}
-                onClick={() => openPanel({ kind: 'user', accountId, userId: id })}
-                className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-[13px]"
-              >
-                <span className="relative">
-                  <UserAvatar src={avatar(u.avatar_url)} name={u.full_name} className="size-6 rounded-md" />
-                  <PresenceDot accountId={accountId} userId={id} className="absolute -right-0.5 -bottom-0.5 size-[7px] ring-2 ring-popover" />
-                </span>
-                <span className="truncate">{u.full_name}</span>
-                <span className="ml-auto truncate text-[12px] text-muted-foreground">{u.email}</span>
-              </button>
-              {canRemove && id !== session.userId && (
+        <VirtualList
+          items={subscribers}
+          rowHeight={SUBSCRIBER_ROW}
+          getKey={(id) => id}
+          // The list scrolls on its own beyond this height.
+          className="max-h-[520px]"
+          renderRow={(id) => {
+            const u = session.users[id]
+            return (
+              <div className="group flex h-full items-center hover:bg-foreground/5">
                 <button
-                  aria-label={`Unsubscribe ${u.full_name}`}
-                  title="Unsubscribe"
-                  onClick={() => remove(id)}
-                  className="mr-2 rounded p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-foreground/10 hover:text-foreground"
+                  data-ctx="user"
+                  data-user-id={id}
+                  onClick={() => openPanel({ kind: 'user', accountId, userId: id })}
+                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-[13px]"
                 >
-                  <X className="size-3.5" />
+                  <span className="relative">
+                    <UserAvatar src={avatar(u.avatar_url)} name={u.full_name} className="size-6 rounded-md" />
+                    <PresenceDot accountId={accountId} userId={id} className="absolute -right-0.5 -bottom-0.5 size-[7px] ring-2 ring-popover" />
+                  </span>
+                  <span className="truncate">{u.full_name}</span>
+                  <span className="ml-auto truncate text-[12px] text-muted-foreground">{u.email}</span>
                 </button>
-              )}
-            </div>
-          )
-        })}
+                {canRemove && id !== session.userId && (
+                  <button
+                    aria-label={`Unsubscribe ${u.full_name}`}
+                    title="Unsubscribe"
+                    onClick={() => remove(id)}
+                    className="mr-2 rounded p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-foreground/10 hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            )
+          }}
+        />
       </div>
     </section>
   )

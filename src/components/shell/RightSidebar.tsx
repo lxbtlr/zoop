@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { VirtualList } from '@/components/VirtualList'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { cn } from '@/lib/utils'
 import { ensureSubscribers, openDm } from '@/state/actions'
@@ -47,7 +48,6 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
   const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const streamId = viewStreamId(view)
-  const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (streamId !== null) void ensureSubscribers(account.id, streamId)
@@ -72,8 +72,6 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
     return out
   }, [groups, collapsed])
 
-  const { start, end } = useVisibleRows(scroller, rows.length, ROW_HEIGHT)
-
   const toggle = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev)
@@ -90,56 +88,28 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
         spellCheck={false}
         className="h-7 rounded-md border bg-input/30 px-2 text-[12px] outline-none placeholder:text-muted-foreground focus:border-white/20"
       />
-      <div ref={scroller} className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
-          <div style={{ transform: `translateY(${start * ROW_HEIGHT}px)` }}>
-            {rows.slice(start, end).map((row) =>
-              row.kind === 'heading' ? (
-                <button
-                  key={`h-${row.group.id}`}
-                  onClick={() => toggle(row.group.id)}
-                  style={{ height: ROW_HEIGHT }}
-                  className="flex w-full items-end gap-1 rounded-md pr-2 pb-1 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
-                >
-                  <ChevronDown className={cn('size-3 transition-transform', row.collapsed && '-rotate-90')} />
-                  <span className="flex-1 truncate">{row.group.title}</span>
-                  <span className="tabular-nums normal-case">{row.group.userIds.length}</span>
-                </button>
-              ) : (
-                <PersonRow key={row.userId} account={account} session={session} userId={row.userId} />
-              ),
-            )}
-          </div>
-        </div>
-      </div>
+      <VirtualList
+        items={rows}
+        rowHeight={ROW_HEIGHT}
+        className="-mr-1 min-h-0 flex-1 pr-1"
+        getKey={(row) => (row.kind === 'heading' ? `h-${row.group.id}` : row.userId)}
+        renderRow={(row) =>
+          row.kind === 'heading' ? (
+            <button
+              onClick={() => toggle(row.group.id)}
+              className="flex size-full items-end gap-1 rounded-md pr-2 pb-1 pl-0.5 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+            >
+              <ChevronDown className={cn('size-3 transition-transform', row.collapsed && '-rotate-90')} />
+              <span className="flex-1 truncate">{row.group.title}</span>
+              <span className="tabular-nums normal-case">{row.group.userIds.length}</span>
+            </button>
+          ) : (
+            <PersonRow account={account} session={session} userId={row.userId} />
+          )
+        }
+      />
     </div>
   )
-}
-
-/**
- * The rows of a fixed-height list that the scroll container shows, with
- * `overscan` rows on each side. Only these rows render.
- */
-function useVisibleRows(ref: React.RefObject<HTMLElement | null>, count: number, rowHeight: number, overscan = 8) {
-  const [view, setView] = useState({ top: 0, height: 800 })
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () => setView((v) => (v.top === el.scrollTop && v.height === el.clientHeight ? v : { top: el.scrollTop, height: el.clientHeight }))
-    // The observer also fires once at the start, with the first size.
-    const observer = new ResizeObserver(update)
-    observer.observe(el)
-    el.addEventListener('scroll', update, { passive: true })
-    return () => {
-      observer.disconnect()
-      el.removeEventListener('scroll', update)
-    }
-  }, [ref])
-
-  const start = Math.max(0, Math.floor(view.top / rowHeight) - overscan)
-  const end = Math.min(count, Math.ceil((view.top + view.height) / rowHeight) + overscan)
-  return { start, end }
 }
 
 function PersonRow(props: { account: Account; session: Session; userId: number }) {

@@ -1,4 +1,4 @@
-import { Hash, LayoutList, Lock, MessagesSquare, Search } from 'lucide-react'
+import { Hash, LayoutList, LineSquiggle, Lock, MessagesSquare, Search, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { actionsFor, labelFor, runAction } from '@/actions/registry'
 import { targetOf } from '@/actions/resolve'
@@ -13,9 +13,12 @@ import {
   CommandList,
   CommandShortcut,
 } from '@/components/ui/command'
+import { focusColumnComposer } from '@/lib/column-focus'
+import { matchDms, matchPeople, matchTopics } from '@/lib/palette-search'
 import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
+import { UserAvatar } from '@/components/shell/Identity'
 import { openPanel } from '@/components/panels/panel-store'
-import { selectView } from '@/state/actions'
+import { openDm, revealColumn, selectView } from '@/state/actions'
 import { dmUnread, setApp, streamUnread, streamView, useApp, useSession, type Account, type ViewKey } from '@/state/store'
 
 /**
@@ -50,12 +53,40 @@ export function CommandPalette({ account }: { account: Account }) {
     selectView(account.id, view)
   }
 
+  // Topics, DMs and people: the best few matches, once the query has two characters.
+  const q = query.trim()
+  const matches = useMemo(() => {
+    if (!open || !session || q.length < 2) return null
+    const dms = matchDms(session, q)
+    // A person with a one-to-one DM in the list shows there only.
+    const inDms = new Set(dms.filter((d) => d.userIds.length === 1).map((d) => d.userIds[0]))
+    return { topics: matchTopics(session, q), dms, people: matchPeople(session, q, inDms) }
+  }, [open, session, q])
+
+  function openTopic(streamId: number, key: string) {
+    setOpen(false)
+    selectView(account.id, streamView(streamId))
+    revealColumn(account.id, key)
+    requestAnimationFrame(() => focusColumnComposer(key))
+  }
+
+  function messageUsers(userIds: number[]) {
+    setOpen(false)
+    const key = openDm(account.id, userIds)
+    requestAnimationFrame(() => focusColumnComposer(key))
+  }
+
+  const avatarOf = (userId: number) => {
+    const url = session?.users[userId]?.avatar_url
+    return url ? new URL(url, account.realmUrl).toString() : null
+  }
+
   const columnTitle = focused?.kind === 'column' ? focused.entry.title || 'general chat' : ''
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen} title="Command palette" description="Run an action or go to a channel">
       <Command>
-        <CommandInput value={query} onValueChange={setQuery} placeholder="Search messages, run a command, or go to a channel…" />
+        <CommandInput value={query} onValueChange={setQuery} placeholder="Search messages, or go to a channel, topic or person…" />
         <CommandList>
           <CommandEmpty>Nothing found.</CommandEmpty>
           {query.trim() && (
@@ -85,6 +116,50 @@ export function CommandPalette({ account }: { account: Account }) {
                     {Icon && <Icon />}
                     {label}
                     {a.shortcut && <CommandShortcut>{a.shortcut}</CommandShortcut>}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          )}
+          {matches && matches.topics.length > 0 && (
+            <CommandGroup heading="Topics">
+              {matches.topics.map((t) => {
+                const sub = session?.subscriptions[t.streamId]
+                return (
+                  <CommandItem key={`${t.streamId}:${t.key}`} value={`topic ${t.name} ${sub?.name ?? ''} ${t.streamId}:${t.key}`} onSelect={() => openTopic(t.streamId, t.key)}>
+                    <LineSquiggle style={{ color: sub?.color }} />
+                    <span className="truncate">{t.name || 'general chat'}</span>
+                    <span className="shrink-0 truncate text-xs text-muted-foreground">#{sub?.name}</span>
+                    {t.unread > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{t.unread}</span>}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          )}
+          {matches && matches.dms.length > 0 && (
+            <CommandGroup heading="Direct messages">
+              {matches.dms.map((d) => (
+                <CommandItem key={d.key} value={`dm ${d.title} ${d.key}`} onSelect={() => messageUsers(d.userIds)}>
+                  {d.userIds.length === 1 ? (
+                    <UserAvatar src={avatarOf(d.userIds[0])} name={d.title} className="size-4 rounded text-[7px]" />
+                  ) : (
+                    <Users />
+                  )}
+                  <span className="truncate">{d.title}</span>
+                  {d.unread > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{d.unread}</span>}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+          {matches && matches.people.length > 0 && (
+            <CommandGroup heading="People">
+              {matches.people.map((id) => {
+                const u = session!.users[id]
+                return (
+                  <CommandItem key={id} value={`person ${u.full_name} ${u.email} ${id}`} onSelect={() => messageUsers([id])}>
+                    <UserAvatar src={avatarOf(id)} name={u.full_name} className="size-4 rounded text-[7px]" />
+                    <span className="truncate">{u.full_name}</span>
+                    <span className="ml-auto truncate text-xs text-muted-foreground">Message</span>
                   </CommandItem>
                 )
               })}

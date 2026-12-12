@@ -172,7 +172,11 @@
   & blockquote { @apply border-l-2 border-white/15 pl-3 text-muted-foreground; }
   & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-sky-300; }
   & .user-mention.user-mention-me, & .user-mention[data-user-id="*"] { @apply bg-amber-400/15 text-amber-200; }
-  & .emoji { @apply inline-block size-[1.25em] align-[-0.25em]; }
+  /* Custom emoji are images: a square box centered on the text. */
+  & img.emoji { @apply inline-block size-[1.3em] align-[-0.3em]; }
+  /* Unicode emoji are characters (see sanitizeServerHtml): inline text,
+     slightly larger than the text and centered on its line. */
+  & span.emoji { font-size: 1.15em; line-height: 1; vertical-align: -0.05em; }
   /* Sized images (from width and height attributes) keep their box before
      they load; max-width and height: auto scale it down with the ratio. */
   & img:not(.emoji) { @apply h-auto max-w-full rounded-md; }

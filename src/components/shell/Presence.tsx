@@ -38,9 +38,12 @@ export function StatusEmoji(props: { accountId: string; userId: number; classNam
   const custom = status.reaction_type === 'realm_emoji' && status.emoji_code ? realmEmoji?.[status.emoji_code] : undefined
   const glyph = status.reaction_type === 'unicode_emoji' && status.emoji_code ? glyphForCode(status.emoji_code) : undefined
   return (
-    <span title={status.status_text || undefined} className={cn('inline-flex shrink-0 items-center text-[13px] leading-none', props.className)}>
+    <span
+      title={status.status_text || undefined}
+      className={cn('inline-flex size-[15px] shrink-0 items-center justify-center text-[13px] leading-none', props.className)}
+    >
       {custom ? (
-        <img src={new URL(custom.source_url, realmUrl).toString()} alt="" className="size-4 object-contain" />
+        <img src={new URL(custom.source_url, realmUrl).toString()} alt="" className="size-full object-contain" />
       ) : (
         (glyph ?? (status.status_text ? '💬' : null))
       )}

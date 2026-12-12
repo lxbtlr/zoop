@@ -8,6 +8,7 @@ import type {
   NotificationSettings,
   PermissionSettingConfig,
   RealmEmoji,
+  Stream,
   Subscription,
   User,
   UserGroup,
@@ -88,6 +89,8 @@ export type Session = {
   featureLevel: number
   users: Record<number, User>
   subscriptions: Record<number, Subscription>
+  /** Channels the user can see but is not subscribed to, by id. */
+  otherStreams: Record<number, Stream>
   folders: ChannelFolder[]
   realmEmoji: Record<string, RealmEmoji>
   /** URL of Zulip's Unicode emoji table. */
@@ -190,6 +193,7 @@ export const emptySession = (): Session => ({
   featureLevel: 0,
   users: {},
   subscriptions: {},
+  otherStreams: {},
   folders: [],
   realmEmoji: {},
   emojiDataUrl: null,

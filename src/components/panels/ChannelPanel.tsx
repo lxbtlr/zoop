@@ -1,4 +1,4 @@
-import { Archive, Bell, Hash, Lock, LogOut, Settings2, Shield, Users, X } from 'lucide-react'
+import { Archive, Bell, Hash, Lock, LogOut, Plus, Settings2, Shield, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ui } from '@/components/dialogs/ui'
@@ -13,7 +13,7 @@ import { errorText, formatDay } from '@/lib/format'
 import { sanitizeServerHtml } from '@/lib/html'
 import { openExternalLink } from '@/lib/links'
 import { cn } from '@/lib/utils'
-import { clientFor, ensureSubscribers } from '@/state/actions'
+import { clientFor, ensureSubscribers, setSubscribed } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
 import {
   canArchive,
@@ -24,11 +24,12 @@ import {
   canSetRetention,
   canSetTopicsPolicy,
   canSubscribeOthers,
+  canToggleSubscription,
   canUnsubscribeOthers,
   groupHasUser,
 } from '@/state/permissions'
 import { presenceOf, useApp, type Session } from '@/state/store'
-import type { ChannelGroupSetting, Subscription, TopicsPolicy } from '@/zulip/types'
+import type { ChannelGroupSetting, Stream, Subscription, TopicsPolicy } from '@/zulip/types'
 import { GroupSettingInput, Picker, SelectMenu, type PickerItem } from './controls'
 import { PanelRow, PanelSection } from './PanelHost'
 import { closePanels, openPanel, type ChannelSection } from './panel-store'
@@ -45,18 +46,22 @@ type Props = { accountId: string; streamId: number }
 /** A channel's settings, its subscribers and its permissions. */
 export function ChannelPanel({ accountId, streamId, section }: Props & { section: ChannelSection }) {
   const session = useApp((s) => s.sessions[accountId])
-  const sub = session?.subscriptions[streamId]
-  if (!session || !sub) return <p className="p-5 text-muted-foreground">You are not subscribed to this channel.</p>
+  const subscription = session?.subscriptions[streamId]
+  const sub = subscription ?? session?.otherStreams[streamId]
+  if (!session || !sub) return <p className="p-5 text-muted-foreground">This channel does not exist, or you cannot see it.</p>
   const Icon = sub.invite_only ? Lock : Hash
+  // Personal settings exist only for subscribers.
+  const sections = SECTIONS.filter((s) => s.id !== 'personal' || subscription)
+  if (section === 'personal' && !subscription) section = 'general'
 
   return (
     <>
       <nav className="w-48 shrink-0 space-y-px border-r bg-shell/40 p-2">
         <div className="mb-2 flex h-7 items-center gap-1.5 px-2 text-[13px] font-medium">
-          <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2.25} />
+          <Icon className="size-4 shrink-0" style={{ color: subscription?.color }} strokeWidth={2.25} />
           <span className="truncate">{sub.name}</span>
         </div>
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <button
             key={s.id}
             onClick={() => openPanel({ kind: 'channel', accountId, streamId, section: s.id }, true)}
@@ -72,7 +77,7 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
       </nav>
       <div className="min-w-0 flex-1 space-y-6 overflow-y-auto p-5">
         {section === 'general' && <General accountId={accountId} streamId={streamId} session={session} sub={sub} />}
-        {section === 'personal' && <Personal accountId={accountId} streamId={streamId} session={session} sub={sub} />}
+        {section === 'personal' && subscription && <Personal accountId={accountId} streamId={streamId} session={session} sub={subscription} />}
         {section === 'subscribers' && <Subscribers accountId={accountId} streamId={streamId} session={session} sub={sub} />}
         {section === 'permissions' && <Permissions accountId={accountId} streamId={streamId} session={session} sub={sub} />}
       </div>
@@ -80,7 +85,7 @@ export function ChannelPanel({ accountId, streamId, section }: Props & { section
   )
 }
 
-type SectionProps = Props & { session: Session; sub: Subscription }
+type SectionProps = Props & { session: Session; sub: Stream }
 
 /** Changes a channel setting: the change shows at once, and reverts on failure. */
 function saveChannel(accountId: string, streamId: number, property: string, value: unknown, before: unknown, params: Record<string, unknown>, extra: Record<string, unknown> = {}, undoExtra: Record<string, unknown> = {}) {
@@ -100,8 +105,9 @@ function General({ accountId, streamId, session, sub }: SectionProps) {
   const creator = sub.creator_id ? session.users[sub.creator_id]?.full_name : undefined
   const folders = session.folders.filter((f) => !f.is_archived || f.id === sub.folder_id)
 
-  const unsubscribe = async () => {
-    if (sub.invite_only) {
+  const subscribed = !!session.subscriptions[streamId]
+  const toggleSubscription = async () => {
+    if (subscribed && sub.invite_only) {
       const ok = await ui.confirm({
         title: `Unsubscribe from ${sub.name}?`,
         description: 'This channel is private. You may not be able to subscribe again.',
@@ -111,10 +117,9 @@ function General({ accountId, streamId, session, sub }: SectionProps) {
       if (!ok) return
     }
     try {
-      await clientFor(accountId)!.unsubscribeUsers(sub.name, [session.userId])
-      closePanels()
+      await setSubscribed(accountId, sub.name, !subscribed)
     } catch (err) {
-      toast.error('Not unsubscribed', { description: errorText(err) })
+      toast.error(subscribed ? 'Not unsubscribed' : 'Not subscribed', { description: errorText(err) })
     }
   }
 
@@ -196,12 +201,17 @@ function General({ accountId, streamId, session, sub }: SectionProps) {
       </PanelSection>
 
       <PanelSection title="Membership">
-        <PanelRow label="Unsubscribe" description="Remove this channel from your sidebar.">
-          <Button variant="outline" size="sm" onClick={() => void unsubscribe()}>
-            <LogOut />
-            Unsubscribe
-          </Button>
-        </PanelRow>
+        {canToggleSubscription(session, sub) && (
+          <PanelRow
+            label={subscribed ? 'Unsubscribe' : 'Subscribe'}
+            description={subscribed ? 'Remove this channel from your sidebar.' : 'Add this channel to your sidebar.'}
+          >
+            <Button variant={subscribed ? 'outline' : 'default'} size="sm" onClick={() => void toggleSubscription()}>
+              {subscribed ? <LogOut /> : <Plus />}
+              {subscribed ? 'Unsubscribe' : 'Subscribe'}
+            </Button>
+          </PanelRow>
+        )}
         {canArchive(session, sub) && (
           <PanelRow label="Archive channel" description="Stops all activity. Messages stay readable and searchable.">
             <Button variant="destructive" size="sm" onClick={() => void archive()}>
@@ -281,7 +291,7 @@ function saveProperty(accountId: string, streamId: number, property: string, val
   ).catch((err) => toast.error('Setting not saved', { description: errorText(err) }))
 }
 
-function Personal({ accountId, streamId, session, sub }: SectionProps) {
+function Personal({ accountId, streamId, session, sub }: Props & { session: Session; sub: Subscription }) {
   const st = session.settings
   const custom = useRef<HTMLInputElement>(null)
 

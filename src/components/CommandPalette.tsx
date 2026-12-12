@@ -1,4 +1,4 @@
-import { Hash, Lock, MessagesSquare, Search } from 'lucide-react'
+import { Hash, LayoutList, Lock, MessagesSquare, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { actionsFor, labelFor, runAction } from '@/actions/registry'
 import { targetOf } from '@/actions/resolve'
@@ -14,6 +14,7 @@ import {
   CommandShortcut,
 } from '@/components/ui/command'
 import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
+import { openPanel } from '@/components/panels/panel-store'
 import { selectView } from '@/state/actions'
 import { dmUnread, setApp, streamUnread, streamView, useApp, useSession, type Account, type ViewKey } from '@/state/store'
 
@@ -99,6 +100,16 @@ export function CommandPalette({ account }: { account: Account }) {
                 </CommandItem>
               )
             })}
+            <CommandItem
+              value="Browse channels subscribe join"
+              onSelect={() => {
+                setOpen(false)
+                openPanel({ kind: 'channels', accountId: account.id, filter: 'not-subscribed' })
+              }}
+            >
+              <LayoutList />
+              Browse channels
+            </CommandItem>
             <CommandItem value="Direct messages dm" onSelect={() => go('dm')}>
               <MessagesSquare />
               Direct messages

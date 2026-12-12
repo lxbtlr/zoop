@@ -617,6 +617,18 @@ export async function ensureSubscribers(accountId: string, streamId: number): Pr
   }
 }
 
+/**
+ * Subscribes the user to a channel, or unsubscribes them. The subscription
+ * event moves the channel into or out of the sidebar. Throws on failure.
+ */
+export async function setSubscribed(accountId: string, channelName: string, subscribed: boolean): Promise<void> {
+  const client = clientFor(accountId)
+  const userId = useApp.getState().sessions[accountId]?.userId
+  if (!client || userId === undefined) return
+  if (subscribed) await client.subscribeUsers(channelName, [userId])
+  else await client.unsubscribeUsers(channelName, [userId])
+}
+
 /** Loads the newest messages of all conversations once per session, for Recent. */
 export async function ensureRecent(accountId: string): Promise<void> {
   const client = clientFor(accountId)

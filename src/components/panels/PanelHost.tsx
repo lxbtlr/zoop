@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ChannelBrowser } from './ChannelBrowser'
 import { ChannelPanel } from './ChannelPanel'
 import { backPanel, closePanels, usePanels, type Panel } from './panel-store'
 import { SettingsPanel } from './SettingsPanel'
@@ -46,6 +47,8 @@ function panelTitle(panel: Panel): string {
       return 'Profile'
     case 'channel':
       return 'Channel'
+    case 'channels':
+      return 'Channels'
   }
 }
 
@@ -57,6 +60,8 @@ function PanelBody({ panel }: { panel: Panel }) {
       return <UserPanel accountId={panel.accountId} userId={panel.userId} />
     case 'channel':
       return <ChannelPanel accountId={panel.accountId} streamId={panel.streamId} section={panel.section ?? 'general'} />
+    case 'channels':
+      return <ChannelBrowser accountId={panel.accountId} filter={panel.filter} />
   }
 }
 

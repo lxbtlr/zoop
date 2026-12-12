@@ -6,6 +6,7 @@ import type {
   Reaction,
   RealmEmoji,
   RegisterResponse,
+  Stream,
   Subscription,
   User,
   UserGroup,
@@ -35,6 +36,7 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
   for (const u of snap.realm_users) s.users[u.user_id] = u
   for (const u of snap.cross_realm_bots ?? []) s.users[u.user_id] = u
   for (const sub of snap.subscriptions) s.subscriptions[sub.stream_id] = sub
+  for (const st of [...(snap.unsubscribed ?? []), ...(snap.never_subscribed ?? [])]) s.otherStreams[st.stream_id] = st
   s.folders = snap.channel_folders ?? []
   s.realmEmoji = snap.realm_emoji ?? {}
   s.emojiDataUrl = snap.server_emoji_data_url ?? null
@@ -377,11 +379,17 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
 
     case 'subscription': {
       if (e.op === 'add') {
-        for (const sub of e.subscriptions as Subscription[]) s.subscriptions[sub.stream_id] = sub
+        for (const sub of e.subscriptions as Subscription[]) {
+          s.subscriptions[sub.stream_id] = sub
+          delete s.otherStreams[sub.stream_id]
+        }
       } else if (e.op === 'remove') {
-        for (const sub of e.subscriptions as { stream_id: number }[]) {
-          delete s.subscriptions[sub.stream_id]
-          delete s.unread[sub.stream_id]
+        for (const { stream_id } of e.subscriptions as { stream_id: number }[]) {
+          // The channel stays visible in the channel browser.
+          const sub = s.subscriptions[stream_id]
+          if (sub) s.otherStreams[stream_id] = sub
+          delete s.subscriptions[stream_id]
+          delete s.unread[stream_id]
         }
       } else if (e.op === 'update') {
         const sub = s.subscriptions[e.stream_id as number]
@@ -391,6 +399,10 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
         const streamIds = (e.stream_ids as number[] | undefined) ?? [e.stream_id as number]
         const userIds = (e.user_ids as number[] | undefined) ?? [e.user_id as number]
         for (const sid of streamIds) {
+          const stream = s.subscriptions[sid] ?? s.otherStreams[sid]
+          if (stream?.subscriber_count !== undefined) {
+            stream.subscriber_count = Math.max(0, stream.subscriber_count + (e.op === 'peer_add' ? userIds.length : -userIds.length))
+          }
           const list = s.subscribers[sid]
           if (!list) continue
           s.subscribers[sid] =
@@ -402,17 +414,22 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
 
     case 'stream': {
       if (e.op === 'update') {
-        const sub = s.subscriptions[e.stream_id as number]
-        if (sub) {
-          ;(sub as Record<string, unknown>)[e.property as string] = e.value
+        const stream = s.subscriptions[e.stream_id as number] ?? s.otherStreams[e.stream_id as number]
+        if (stream) {
+          ;(stream as Record<string, unknown>)[e.property as string] = e.value
           // A description change carries its HTML; a privacy change carries
           // the history and web-public settings.
           for (const extra of ['rendered_description', 'history_public_to_subscribers', 'is_web_public'] as const) {
-            if (extra in e) (sub as Record<string, unknown>)[extra] = e[extra]
+            if (extra in e) (stream as Record<string, unknown>)[extra] = e[extra]
           }
         }
+      } else if (e.op === 'create') {
+        for (const st of e.streams as Stream[]) if (!s.subscriptions[st.stream_id]) s.otherStreams[st.stream_id] = st
       } else if (e.op === 'delete') {
-        for (const st of e.streams as { stream_id: number }[]) delete s.subscriptions[st.stream_id]
+        for (const st of e.streams as { stream_id: number }[]) {
+          delete s.subscriptions[st.stream_id]
+          delete s.otherStreams[st.stream_id]
+        }
       }
       break
     }

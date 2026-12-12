@@ -88,6 +88,10 @@ export type Stream = {
   creator_id?: number | null
   date_created?: number
   stream_weekly_traffic?: number | null
+  /** Channel folder, from feature level 389. */
+  folder_id?: number | null
+  /** Feature level 394. Peer events keep it current. */
+  subscriber_count?: number
   /** Null: the organization's setting. -1: forever. */
   message_retention_days?: number | null
   topics_policy?: TopicsPolicy
@@ -114,8 +118,6 @@ export type Subscription = Stream & {
   pin_to_top: boolean
   is_muted: boolean
   in_home_view?: boolean
-  /** Channel folder, from feature level 389. */
-  folder_id?: number | null
   /** Per-channel notification overrides. Null: use the user's global setting. */
   desktop_notifications?: boolean | null
   audible_notifications?: boolean | null
@@ -233,6 +235,9 @@ export type RegisterResponse = {
   /** System bots shared by all realms, such as Notification Bot. */
   cross_realm_bots?: User[]
   subscriptions: Subscription[]
+  /** Channels the user left, and channels the user can see but never joined. */
+  unsubscribed?: Stream[]
+  never_subscribed?: Stream[]
   unread_msgs: {
     streams: UnreadStreamEntry[]
     /** Unread messages that mention the user. */

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   CircleSlash,
   Hash,
+  LayoutList,
   Lock,
   LogOut,
   MessageCircle,
@@ -230,7 +231,21 @@ function ChannelList({ account, session }: { account: Account; session: Session 
           </Section>
         )
       })}
+      <BrowseChannels accountId={account.id} count={Object.keys(session.otherStreams).length} />
     </nav>
+  )
+}
+
+/** Opens the channel browser on the channels the user is not subscribed to. */
+function BrowseChannels({ accountId, count }: { accountId: string; count: number }) {
+  return (
+    <button
+      onClick={() => openPanel({ kind: 'channels', accountId, filter: count > 0 ? 'not-subscribed' : 'all' })}
+      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+    >
+      <LayoutList className="size-4" />
+      {count > 0 ? `Browse ${count} more ${count === 1 ? 'channel' : 'channels'}` : 'Browse channels'}
+    </button>
   )
 }
 

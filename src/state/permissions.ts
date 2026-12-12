@@ -1,4 +1,4 @@
-import type { ChannelGroupSetting, GroupSettingValue, Subscription, UserGroup } from '@/zulip/types'
+import type { ChannelGroupSetting, GroupSettingValue, Stream, UserGroup } from '@/zulip/types'
 import type { Session } from './store'
 
 // Channel permissions, as the Zulip web app computes them. The server makes
@@ -20,20 +20,20 @@ export function groupHasUser(s: Session, value: GroupSettingValue | undefined, u
 }
 
 /** True when the user holds a channel permission. Guests never hold one that excludes them. */
-function hasChannelPermission(s: Session, sub: Subscription, setting: ChannelGroupSetting): boolean {
+function hasChannelPermission(s: Session, sub: Stream, setting: ChannelGroupSetting): boolean {
   if (s.role.guest && s.org.channelSettingConfig[setting]?.allow_everyone_group === false) return false
   return groupHasUser(s, sub[setting])
 }
 
-const isSubscribed = (s: Session, sub: Subscription) => !!s.subscriptions[sub.stream_id]
+const isSubscribed = (s: Session, sub: Stream) => !!s.subscriptions[sub.stream_id]
 
 /** Organization administrators administer every channel. */
-export function canAdminister(s: Session, sub: Subscription): boolean {
+export function canAdminister(s: Session, sub: Stream): boolean {
   return s.role.admin || hasChannelPermission(s, sub, 'can_administer_channel_group')
 }
 
 /** Access to the channel's name, description, settings and subscribers. */
-export function hasMetadataAccess(s: Session, sub: Subscription): boolean {
+export function hasMetadataAccess(s: Session, sub: Stream): boolean {
   if (sub.is_web_public) return true
   if (!s.role.guest && !sub.invite_only) return true
   if (isSubscribed(s, sub) || canAdminister(s, sub)) return true
@@ -41,7 +41,7 @@ export function hasMetadataAccess(s: Session, sub: Subscription): boolean {
 }
 
 /** Access to the channel's messages. Administering a private channel does not give it. */
-export function hasContentAccess(s: Session, sub: Subscription): boolean {
+export function hasContentAccess(s: Session, sub: Stream): boolean {
   if (sub.is_web_public || isSubscribed(s, sub)) return true
   if (!hasMetadataAccess(s, sub) || s.role.guest) return false
   if (hasChannelPermission(s, sub, 'can_add_subscribers_group') || hasChannelPermission(s, sub, 'can_subscribe_group')) return true
@@ -49,19 +49,19 @@ export function hasContentAccess(s: Session, sub: Subscription): boolean {
 }
 
 /** Name, description, folder, archiving, and the settings that do not grant access. */
-export function canEditMetadata(s: Session, sub: Subscription): boolean {
+export function canEditMetadata(s: Session, sub: Stream): boolean {
   return hasMetadataAccess(s, sub) && canAdminister(s, sub)
 }
 
 /** Privacy, and the settings that grant access to messages. */
-export function canEditContentSettings(s: Session, sub: Subscription): boolean {
+export function canEditContentSettings(s: Session, sub: Stream): boolean {
   return hasContentAccess(s, sub) && canAdminister(s, sub)
 }
 
 /** Settings that let users reach the channel's messages. */
 const NEEDS_CONTENT_ACCESS: ChannelGroupSetting[] = ['can_subscribe_group', 'can_add_subscribers_group']
 
-export function canEditGroupSetting(s: Session, sub: Subscription, setting: ChannelGroupSetting): boolean {
+export function canEditGroupSetting(s: Session, sub: Stream, setting: ChannelGroupSetting): boolean {
   if (sub.is_archived) return false
   if (NEEDS_CONTENT_ACCESS.includes(setting)) return canEditContentSettings(s, sub)
   if (setting === 'can_delete_any_message_group' || setting === 'can_delete_own_message_group') {
@@ -70,34 +70,42 @@ export function canEditGroupSetting(s: Session, sub: Subscription, setting: Chan
   return canEditMetadata(s, sub)
 }
 
-export function canSetTopicsPolicy(s: Session, sub: Subscription): boolean {
+export function canSetTopicsPolicy(s: Session, sub: Stream): boolean {
   if (sub.is_archived) return false
   return canEditMetadata(s, sub) && (s.role.admin || groupHasUser(s, s.org.groupSettings.can_set_topics_policy_group))
 }
 
 /** Plan type 2 is Zulip Cloud Free, which has no retention settings. */
-export function canSetRetention(s: Session, sub: Subscription): boolean {
+export function canSetRetention(s: Session, sub: Stream): boolean {
   return !sub.is_archived && s.role.owner && s.org.planType !== 2
 }
 
 /** Only public channels can be default channels. */
-export function canSetDefault(s: Session, sub: Subscription): boolean {
+export function canSetDefault(s: Session, sub: Stream): boolean {
   return !sub.is_archived && s.role.admin && !sub.invite_only
 }
 
-export function canArchive(s: Session, sub: Subscription): boolean {
+export function canArchive(s: Session, sub: Stream): boolean {
   return !sub.is_archived && canEditMetadata(s, sub)
 }
 
+/**
+ * Subscribing or unsubscribing oneself. A subscriber can always leave; others
+ * can join the channels whose messages they can read.
+ */
+export function canToggleSubscription(s: Session, sub: Stream): boolean {
+  return isSubscribed(s, sub) || (!sub.is_archived && hasContentAccess(s, sub))
+}
+
 /** Subscribing other users. */
-export function canSubscribeOthers(s: Session, sub: Subscription): boolean {
+export function canSubscribeOthers(s: Session, sub: Stream): boolean {
   if (!hasContentAccess(s, sub)) return false
   if (!s.role.guest && groupHasUser(s, s.org.groupSettings.can_add_subscribers_group)) return true
   return canAdminister(s, sub) || hasChannelPermission(s, sub, 'can_add_subscribers_group')
 }
 
 /** Unsubscribing other users. */
-export function canUnsubscribeOthers(s: Session, sub: Subscription): boolean {
+export function canUnsubscribeOthers(s: Session, sub: Stream): boolean {
   if (!hasMetadataAccess(s, sub)) return false
   return canAdminister(s, sub) || hasChannelPermission(s, sub, 'can_remove_subscribers_group')
 }

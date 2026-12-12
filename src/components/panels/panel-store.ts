@@ -4,11 +4,14 @@ export type SettingsSection = 'notifications' | 'appearance' | 'shortcuts' | 'or
 
 export type ChannelSection = 'general' | 'personal' | 'subscribers' | 'permissions'
 
+export type ChannelFilter = 'not-subscribed' | 'subscribed' | 'all'
+
 /** A view that opens in the centered modal. */
 export type Panel =
   | { kind: 'settings'; section: SettingsSection }
   | { kind: 'user'; accountId: string; userId: number }
   | { kind: 'channel'; accountId: string; streamId: number; section?: ChannelSection }
+  | { kind: 'channels'; accountId: string; filter: ChannelFilter }
 
 /** Open panels, the last one on top. Back pops one; close clears all. */
 export const usePanels = create<{ stack: Panel[] }>(() => ({ stack: [] }))

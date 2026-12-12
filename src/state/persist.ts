@@ -1,3 +1,4 @@
+import type { Chord, CommandId, KeybindProfile } from '@/lib/keybinds'
 import { platform } from '@/platform'
 import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type MessageDensity, type ViewKey } from './store'
 
@@ -15,6 +16,8 @@ type Persisted = {
   drafts?: Record<string, Record<string, Draft>>
   textScale?: number
   messageDensity?: MessageDensity
+  keybindProfile?: KeybindProfile
+  keybindOverrides?: Partial<Record<CommandId, Chord[]>>
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -92,6 +95,8 @@ export function startPersisting(): () => void {
       drafts: s.drafts,
       textScale: s.textScale,
       messageDensity: s.messageDensity,
+      keybindProfile: s.keybindProfile,
+      keybindOverrides: s.keybindOverrides,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

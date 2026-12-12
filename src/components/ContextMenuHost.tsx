@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { actionsFor, labelFor, runAction } from '@/actions/registry'
+import { actionsFor, labelFor, runAction, shortcutFor } from '@/actions/registry'
 import { targetsAt } from '@/actions/resolve'
 import type { Target } from '@/actions/types'
 import {
@@ -124,7 +124,7 @@ function TargetSection({ target, first }: { target: Target; first: boolean }) {
           >
             {Icon && <Icon />}
             {labelFor(a, target)}
-            {a.shortcut && <DropdownMenuShortcut>{a.shortcut}</DropdownMenuShortcut>}
+            {shortcutFor(a) && <DropdownMenuShortcut>{shortcutFor(a)}</DropdownMenuShortcut>}
           </DropdownMenuItem>
         )
       })}

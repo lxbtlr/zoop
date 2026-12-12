@@ -71,6 +71,8 @@ export async function boot(): Promise<void> {
     s.drafts = saved.drafts ?? {}
     s.textScale = saved.textScale ?? 1
     s.messageDensity = saved.messageDensity ?? 'default'
+    s.keybindProfile = saved.keybindProfile ?? 'zoop'
+    s.keybindOverrides = saved.keybindOverrides ?? {}
     s.hydrated = true
   })
   startPersisting()

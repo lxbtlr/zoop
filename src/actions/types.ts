@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import type { CommandId } from '@/lib/keybinds'
 import type { NarrowSpec } from '@/state/narrow'
 import type { StripEntry } from '@/state/strip'
 import type { Message } from '@/zulip/types'
@@ -21,8 +22,10 @@ export type Action<K extends TargetKind = TargetKind> = {
   kind: K
   label: string | ((t: TargetOf<K>) => string)
   icon?: LucideIcon
-  /** Shortcut hint shown in menus. */
+  /** Shortcut hint shown in menus, for a key that the system handles. */
   shortcut?: string
+  /** The keyboard command that does the same; menus show its current key. */
+  keybind?: CommandId
   destructive?: boolean
   /** Without it, the action applies to every target of its kind. */
   when?: (t: TargetOf<K>) => boolean

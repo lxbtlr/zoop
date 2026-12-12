@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
+import type { Chord, CommandId, KeybindProfile } from '@/lib/keybinds'
 import { isMobileNow } from '@/lib/mobile'
 import type { QueueStatus } from '@/zulip/event-queue'
 import type {
@@ -185,6 +186,10 @@ export type AppState = {
    * messages. Bubbles: chat bubbles, the user's own on the right.
    */
   messageDensity: MessageDensity
+  /** The set of keyboard shortcuts the user started from (see keybinds.ts). */
+  keybindProfile: KeybindProfile
+  /** Commands whose keys the user changed, with their keys. An empty list unbinds. */
+  keybindOverrides: Partial<Record<CommandId, Chord[]>>
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -278,6 +283,8 @@ export const useApp = create<AppState>()(
     drafts: {},
     textScale: 1,
     messageDensity: 'default',
+    keybindProfile: 'zoop',
+    keybindOverrides: {},
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

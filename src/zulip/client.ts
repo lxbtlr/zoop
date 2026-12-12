@@ -1,5 +1,6 @@
 import { fetch } from '@tauri-apps/plugin-http'
 import type {
+  Message,
   PresenceTimes,
   ReactionType,
   VisibilityPolicy,
@@ -227,6 +228,16 @@ export class ZulipClient {
    * Sends a message to a channel topic. With `echo`, the server's message
    * event for it carries `local_message_id`, which replaces a local echo.
    */
+  /** Specific messages by id. `message_ids` exists from feature level 300. */
+  getMessagesByIds(ids: number[]): Promise<{ messages: Message[] }> {
+    return this.call('GET', '/messages', { message_ids: ids, apply_markdown: true, client_gravatar: false })
+  }
+
+  /** One message by id, for servers without `message_ids`. */
+  getMessage(id: number): Promise<{ message: Message }> {
+    return this.call('GET', `/messages/${id}`, { apply_markdown: true })
+  }
+
   sendStreamMessage(streamId: number, topic: string, content: string, echo?: LocalEcho): Promise<{ id: number }> {
     return this.call('POST', '/messages', { type: 'stream', to: streamId, topic, content, ...echoParams(echo) })
   }

@@ -23,11 +23,12 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { timeAgo } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { ui } from '@/components/dialogs/ui'
-import { clientFor, ensureTopics, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { clientFor, ensureMessages, ensureTopics, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
 import { computeStrip, viewEntries } from '@/state/strip'
 import { dmKey } from '@/state/narrow'
 import {
@@ -392,6 +393,16 @@ function Section(props: {
   )
 }
 
+/** The current time, updated every `intervalMs`, for labels such as "5m". */
+function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(t)
+  }, [intervalMs])
+  return now
+}
+
 /** Height animation of the topic list, in ms. */
 const EXPAND_MS = 200
 
@@ -465,6 +476,15 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   const all = useMemo(() => viewEntries(session, view, prefs), [session, view, prefs])
   const entries = showAll ? all : strip
   const more = all.length - strip.length
+  const now = useNow(60_000)
+
+  // Rows show the age of each topic's newest message; load the ones not in
+  // the session yet.
+  const missing = entries.map((e) => e.maxId).filter((id) => Number.isInteger(id) && !session?.messages[id])
+  const missingKey = missing.join(',')
+  useEffect(() => {
+    if (missingKey) void ensureMessages(accountId, missingKey.split(',').map(Number))
+  }, [accountId, missingKey])
 
   const open = (key: string) => {
     revealColumn(accountId, key)
@@ -495,7 +515,14 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           {e.key === focusedKey && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
           {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
           <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
-          {e.unread > 0 && <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">{e.unread}</span>}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums">
+            {e.unread > 0 && <span className="text-muted-foreground">{e.unread}</span>}
+            {session.messages[e.maxId] && (
+              <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
+                {timeAgo(session.messages[e.maxId].timestamp, now)}
+              </span>
+            )}
+          </span>
         </button>
       ))}
       {more > 0 && (

@@ -558,6 +558,43 @@ export async function ensureTopics(accountId: string, streamId: number): Promise
   }
 }
 
+const loadingMessages = new Set<string>()
+/** Single-message requests that run at once on servers without `message_ids`. */
+const MESSAGE_FETCH_CONCURRENCY = 3
+
+/** Loads messages that are not in the session yet, such as the newest message of a topic. */
+export async function ensureMessages(accountId: string, ids: number[]): Promise<void> {
+  const client = clientFor(accountId)
+  const session = useApp.getState().sessions[accountId]
+  if (!client || session?.status !== 'live') return
+  const missing = ids.filter((id) => Number.isInteger(id) && !session.messages[id] && !loadingMessages.has(`${accountId}/${id}`))
+  if (missing.length === 0) return
+  for (const id of missing) loadingMessages.add(`${accountId}/${id}`)
+  try {
+    let messages: Message[] = []
+    if (session.featureLevel >= 300) {
+      messages = (await client.getMessagesByIds(missing)).messages
+    } else {
+      const queue = [...missing]
+      const worker = async () => {
+        for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+          const res = await client.getMessage(id).catch(() => null)
+          if (res) messages.push(res.message)
+        }
+      }
+      await Promise.all(Array.from({ length: MESSAGE_FETCH_CONCURRENCY }, worker))
+    }
+    setApp((s) => {
+      const sess = s.sessions[accountId]
+      if (sess) for (const m of messages) storeMessage(sess, m)
+    })
+  } catch {
+    // Rows without a time stay without one.
+  } finally {
+    for (const id of missing) loadingMessages.delete(`${accountId}/${id}`)
+  }
+}
+
 const loadingSubscribers = new Set<string>()
 
 /** Loads a channel's subscribers once per session. Events keep them current. */

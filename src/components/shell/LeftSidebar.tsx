@@ -199,7 +199,7 @@ function ChannelList({ account, session }: { account: Account; session: Session 
   }
 
   return (
-    <nav className="-mr-1 flex-1 space-y-2 overflow-y-auto pr-1 max-md:space-y-4">
+    <nav className="-mr-1 flex-1 space-y-2 overflow-y-auto pr-1 max-md:space-y-3">
       {/* Rows are taller in the mobile layout (max-md), for touch. */}
       <FixedViews accountId={account.id} session={session} activeView={activeView ?? null} />
       <DmSection account={account} session={session} collapsed={isCollapsed('dm')} active={activeView === 'dm'} />
@@ -249,7 +249,7 @@ function BrowseChannels({ accountId, count }: { accountId: string; count: number
         closeDrawer()
         openPanel({ kind: 'channels', accountId, filter: count > 0 ? 'not-subscribed' : 'all' })
       }}
-      className="flex h-7 w-full max-md:h-10 items-center gap-2 rounded-md px-2 text-left text-[0.75rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className="flex h-7 w-full max-md:h-9 max-md:text-[0.9375rem] items-center gap-2 rounded-md px-2 text-left text-[0.75rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <LayoutList className="size-4" />
       {count > 0 ? `Browse ${count} more ${count === 1 ? 'channel' : 'channels'}` : 'Browse channels'}
@@ -279,7 +279,7 @@ function FixedViews(props: { accountId: string; session: Session; activeView: Vi
               closeDrawer()
             }}
             className={cn(
-              'flex h-7 w-full max-md:h-10 items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full max-md:h-9 max-md:text-[0.9375rem] items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               active && 'bg-foreground/10 font-medium text-foreground',
             )}
           >
@@ -323,7 +323,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             onClick={() => open(c.userIds)}
             {...(c.userIds.length === 1 ? { 'data-ctx': 'user', 'data-user-id': c.userIds[0] } : {})}
             className={cn(
-              'flex h-7 w-full max-md:h-10 items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+              'flex h-7 w-full max-md:h-9 max-md:text-[0.9375rem] items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
               props.active && focusedKey === key && 'bg-foreground/10 font-medium text-foreground',
               unread > 0 && 'font-medium text-foreground',
               unread > 0 && !(props.active && focusedKey === key) && UNREAD_ROW,
@@ -356,7 +356,7 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
       {all.length > DM_LIST_SIZE && (
         <button
           onClick={() => setShowAll(!showAll)}
-          className="flex h-6 w-full max-md:h-9 items-center rounded-md px-2 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
+          className="flex h-6 w-full max-md:h-8 max-md:text-[0.875rem] items-center rounded-md px-2 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
         >
           {showAll ? 'Show fewer' : `Show all ${all.length}`}
         </button>
@@ -376,7 +376,7 @@ function MutedChannels(props: {
     <>
       <button
         onClick={() => setOpen(!open)}
-        className="flex h-6 w-full max-md:h-9 items-center gap-1.5 rounded-md px-2 text-left text-[0.6875rem] font-medium text-muted-foreground/70 hover:text-muted-foreground"
+        className="flex h-6 w-full max-md:h-8 items-center gap-1.5 rounded-md px-2 text-left text-[0.6875rem] font-medium text-muted-foreground/70 hover:text-muted-foreground"
       >
         <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
         {props.subs.length} muted
@@ -408,7 +408,7 @@ function Section(props: {
       <button
         onClick={props.onToggle}
         aria-expanded={!props.collapsed}
-        className="flex h-6 w-full max-md:h-9 items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+        className="flex h-6 w-full max-md:h-8 items-center gap-1 rounded-md pr-2 pl-0.5 text-left text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
       >
         <ChevronDown className={cn('size-3 shrink-0 transition-transform', props.collapsed && '-rotate-90')} />
         <span className="min-w-0 flex-1 truncate">{props.title}</span>
@@ -465,7 +465,7 @@ function ChannelRow(props: {
         data-ctx="channel"
         data-stream-id={sub.stream_id}
         className={cn(
-          'group flex h-7 w-full max-md:h-10 items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground',
+          'group flex h-7 w-full max-md:h-9 max-md:text-[0.9375rem] items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground',
           !active && 'hover:bg-foreground/5',
           active && 'font-medium text-foreground',
           showUnread && 'font-medium text-foreground',
@@ -549,7 +549,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   if (entries.length === 0) {
     const loading = !session?.topics[streamId] || session.topics[streamId].loading
     return (
-      <div className="h-6 pl-8 text-[0.75rem] leading-6 text-muted-foreground/70 max-md:h-9 max-md:leading-9">{loading ? 'Loading…' : 'No topics yet'}</div>
+      <div className="h-6 pl-8 text-[0.75rem] leading-6 text-muted-foreground/70 max-md:h-8 max-md:leading-8 max-md:text-[0.875rem]">{loading ? 'Loading…' : 'No topics yet'}</div>
     )
   }
 
@@ -563,7 +563,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
           data-column-key={e.key}
           className={cn(
             // Relative: the selection mark below is placed in the row, so it scrolls with it.
-            'relative flex h-6 w-full max-md:h-9 items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
+            'relative flex h-6 w-full max-md:h-8 max-md:text-[0.875rem] items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
             e.key === focusedKey && 'text-foreground',
             e.unread > 0 && 'font-medium text-foreground',
             e.unread > 0 && e.key !== focusedKey && UNREAD_ROW,
@@ -589,7 +589,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
             setShowAll(!showAll)
             setLimit(TOPIC_BATCH)
           }}
-          className="flex h-6 w-full max-md:h-9 items-center rounded-md pr-2 pl-8 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
+          className="flex h-6 w-full max-md:h-8 max-md:text-[0.875rem] items-center rounded-md pr-2 pl-8 text-left text-[0.75rem] text-muted-foreground/70 hover:text-foreground"
         >
           {showAll ? 'Show fewer' : `Show all ${all.length}`}
           {!showAll && hiddenUnread > 0 && <span className="ml-auto text-[0.6875rem] tabular-nums">{hiddenUnread}</span>}

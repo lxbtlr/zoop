@@ -40,7 +40,7 @@ export function RightSidebar({ account, className }: { account: Account; classNa
 
 /** Height of each row of the people list, headings included. Taller in the mobile layout, for touch. */
 const ROW_HEIGHT = 28
-const MOBILE_ROW_HEIGHT = 40
+const MOBILE_ROW_HEIGHT = 36
 
 type Row = { kind: 'heading'; group: PeopleGroup; collapsed: boolean } | { kind: 'person'; userId: number }
 
@@ -134,7 +134,7 @@ function PersonRow(props: { account: Account; session: Session; userId: number }
         requestAnimationFrame(() => focusColumnComposer(key))
       }}
       title={self ? undefined : `Message ${user.full_name}`}
-      className="flex size-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className="flex size-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] max-md:text-[0.9375rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <span className="relative shrink-0">
         <UserAvatar src={avatar} name={user.full_name} className="size-5 rounded-[5px] text-[0.5rem]" />

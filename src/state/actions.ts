@@ -2,7 +2,7 @@ import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
 import { isActive, takeInputFlag } from '@/lib/activity'
 import { notifyForMessage } from '@/lib/notifications'
-import { applyEvent, mergePresence, noteTopicName, pruneTyping, sessionFromSnapshot } from './events'
+import { applyEvent, mergePresence, noteTopicName, pruneTyping, removeEcho, sessionFromSnapshot } from './events'
 import { applyLocally, readFlagEvent } from './optimistic'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
@@ -367,17 +367,81 @@ export async function loadOlder(accountId: string, spec: NarrowSpec): Promise<vo
   }
 }
 
-/** Sends a message to a stream topic or a DM conversation. */
+let echoCount = 0
+/** How long a local echo waits for its server event before the send's result replaces it. */
+const ECHO_FALLBACK_MS = 10_000
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+/**
+ * Sends a message to a stream topic or a DM conversation. The message shows
+ * at once as a local echo; the server's event for it replaces the echo.
+ */
 export async function sendTo(accountId: string, spec: NarrowSpec, content: string, topic?: string): Promise<void> {
-  const client = clientFor(accountId)
+  const conn = connections.get(accountId)
   const session = useApp.getState().sessions[accountId]
-  if (!client || !session) throw new Error('Not connected')
+  if (!conn || !session) throw new Error('Not connected')
   if (spec.kind === 'feed') throw new Error('A feed has no recipient')
-  if (spec.kind === 'stream') {
-    await client.sendStreamMessage(spec.streamId, topic ?? spec.topic ?? '', content)
-  } else {
-    const to = spec.userIds.length ? spec.userIds : [session.userId]
-    await client.sendDirectMessage(to, content, session.featureLevel)
+
+  const self = session.users[session.userId]
+  const queueId = conn.queue.currentQueueId
+  const localId = `${Date.now()}.${++echoCount}`
+  // A temporary id above every known id, so that the echo sorts last.
+  const tempId = Math.max(0, ...Object.keys(session.messages).map(Number)) + 0.5 + echoCount / 1e6
+  const recipients = spec.kind === 'dm' ? [...spec.userIds, session.userId] : []
+  const echo: Message = {
+    id: tempId,
+    sender_id: session.userId,
+    sender_full_name: self?.full_name ?? '',
+    sender_email: self?.email ?? '',
+    avatar_url: self?.avatar_url ?? null,
+    // Plain text until the server's rendering arrives.
+    content: `<p>${escapeHtml(content).replace(/\n/g, '<br>')}</p>`,
+    content_type: 'text/html',
+    timestamp: Math.floor(Date.now() / 1000),
+    type: spec.kind === 'stream' ? 'stream' : 'private',
+    stream_id: spec.kind === 'stream' ? spec.streamId : undefined,
+    subject: spec.kind === 'stream' ? (topic ?? spec.topic ?? '') : '',
+    display_recipient:
+      spec.kind === 'stream'
+        ? (session.subscriptions[spec.streamId]?.name ?? '')
+        : recipients.map((id) => ({ id, email: session.users[id]?.email ?? '', full_name: session.users[id]?.full_name ?? '' })),
+    flags: ['read'],
+    reactions: [],
+    local_echo: true,
+  }
+  setApp((s) => {
+    const sess = s.sessions[accountId]
+    if (!sess) return
+    applyEvent(sess, { id: -1, type: 'message', message: echo, flags: ['read'] })
+    sess.localEchoes[localId] = tempId
+  })
+
+  const echoParams = queueId ? { queueId, localId } : undefined
+  try {
+    const { id } =
+      spec.kind === 'stream'
+        ? await conn.client.sendStreamMessage(spec.streamId, topic ?? spec.topic ?? '', content, echoParams)
+        : await conn.client.sendDirectMessage(
+            spec.userIds.length ? spec.userIds : [session.userId],
+            content,
+            session.featureLevel,
+            echoParams,
+          )
+    // The event normally replaces the echo first; this covers a lost event.
+    setTimeout(() => {
+      setApp((s) => {
+        const sess = s.sessions[accountId]
+        if (sess?.localEchoes[localId] !== undefined && sess.messages[id]) removeEcho(sess, localId)
+      })
+    }, ECHO_FALLBACK_MS)
+  } catch (err) {
+    setApp((s) => {
+      const sess = s.sessions[accountId]
+      if (sess) removeEcho(sess, localId)
+    })
+    throw err
   }
 }
 

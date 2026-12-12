@@ -110,6 +110,8 @@ export type Session = {
   presenceLastUpdateId: number
   /** User statuses (text and emoji), by user id. */
   userStatus: Record<number, UserStatus>
+  /** Local echoes of sent messages: the temporary message id, by local id. */
+  localEchoes: Record<string, number>
   /** Subscriber user ids, by stream id, for channels that were opened. */
   subscribers: Record<number, number[]>
   /** The user's notification settings. */
@@ -178,6 +180,7 @@ export const emptySession = (): Session => ({
   userStatus: {},
   typing: {},
   subscribers: {},
+  localEchoes: {},
   // Zulip's defaults, until /register sends the user's own settings.
   settings: {
     enable_desktop_notifications: true,

@@ -128,6 +128,8 @@ export type Message = {
   flags: string[]
   reactions: Reaction[]
   last_edit_timestamp?: number
+  /** True for a local echo: sent, but not yet confirmed by the server. */
+  local_echo?: boolean
   /** Content with search matches highlighted. Present in search results. */
   match_content?: string
   /** Topic with search matches highlighted. Present in search results. */

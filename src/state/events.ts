@@ -100,6 +100,15 @@ export function pruneTyping(s: Session, now: number): boolean {
   return changed
 }
 
+/** Removes a local echo from the session and its narrows. */
+export function removeEcho(s: Session, localId: string) {
+  const tempId = s.localEchoes[localId]
+  if (tempId === undefined) return
+  delete s.localEchoes[localId]
+  delete s.messages[tempId]
+  for (const narrow of Object.values(s.narrows)) narrow.ids = narrow.ids.filter((id) => id !== tempId)
+}
+
 /** Remembers the display name of a topic. */
 export function noteTopicName(s: Session, streamId: number, topic: string) {
   const names = (s.topicNames[streamId] ??= {})
@@ -207,6 +216,8 @@ function insertMessage(s: Session, m: Message) {
 export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
   switch (e.type) {
     case 'message': {
+      // The server's copy of a message sent here replaces its local echo.
+      if (typeof e.local_message_id === 'string') removeEcho(s, e.local_message_id)
       const m = { ...(e.message as Message), flags: (e.flags as string[]) ?? [] }
       m.reactions ??= []
       insertMessage(s, m)

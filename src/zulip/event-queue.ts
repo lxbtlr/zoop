@@ -38,6 +38,11 @@ export class EventQueue {
     this.handlers = handlers
   }
 
+  /** The id of the registered queue, or null while registering. */
+  get currentQueueId(): string | null {
+    return this.queueId
+  }
+
   start(): void {
     void this.run()
   }

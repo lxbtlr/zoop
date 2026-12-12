@@ -294,13 +294,16 @@ const MessageRow = memo(function MessageRow(props: {
 
   return (
     <div
-      data-ctx="message"
+      // A local echo has no server id yet, so it offers no actions.
+      data-ctx={m.local_echo ? undefined : 'message'}
       data-message-id={m.id}
       data-narrow-key={props.narrowKey}
+      title={m.local_echo ? 'Sending…' : undefined}
       className={cn(
         'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025]',
         grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',
+        m.local_echo && 'opacity-60',
       )}
     >
       <div className="w-8 shrink-0">
@@ -329,7 +332,7 @@ const MessageRow = memo(function MessageRow(props: {
         {m.last_edit_timestamp !== undefined && <span className="text-[11px] text-muted-foreground/70">(edited)</span>}
         {m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />}
       </div>
-      <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />
+      {!m.local_echo && <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} />}
     </div>
   )
 })

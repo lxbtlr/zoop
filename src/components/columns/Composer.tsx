@@ -35,7 +35,6 @@ export function Composer(props: {
 }) {
   const { accountId } = props
   const [content, setContent] = useState('')
-  const [sending, setSending] = useState(false)
   const [uploads, setUploads] = useState(0)
   const [dragOver, setDragOver] = useState(false)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
@@ -109,16 +108,16 @@ export function Composer(props: {
 
   async function send() {
     const text = content.trim()
-    if (!text || sending || uploads > 0) return
-    setSending(true)
+    if (!text || uploads > 0) return
+    // The message shows at once as a local echo, so the composer clears at
+    // once too; a failed send puts the text back.
+    setContent('')
+    props.onInput?.('')
     try {
       await props.onSend(text)
-      setContent('')
-      props.onInput?.('')
     } catch (err) {
+      setContent((c) => (c ? `${text}\n${c}` : text))
       toast.error('Message not sent', { description: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setSending(false)
     }
   }
 
@@ -169,7 +168,6 @@ export function Composer(props: {
         }}
         className={cn(
           'group/composer rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50',
-          sending && 'opacity-60',
           dragOver && 'border-sky-400/60 bg-sky-400/5',
         )}
       >

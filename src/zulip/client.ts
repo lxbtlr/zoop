@@ -104,6 +104,11 @@ export function fetchApiKey(
   return request(realmUrl, 'POST', '/fetch_api_key', { username, password })
 }
 
+/** The event queue and local id that let a send's event replace its local echo. */
+export type LocalEcho = { queueId: string; localId: string }
+
+const echoParams = (echo: LocalEcho | undefined) => (echo ? { queue_id: echo.queueId, local_id: echo.localId } : {})
+
 export type Credentials = { realmUrl: string; email: string; apiKey: string }
 
 /** Authenticated client for one account on one Zulip server. */
@@ -218,16 +223,21 @@ export class ZulipClient {
     return this.call('GET', `/users/me/${streamId}/topics`)
   }
 
-  sendStreamMessage(streamId: number, topic: string, content: string): Promise<{ id: number }> {
-    return this.call('POST', '/messages', { type: 'stream', to: streamId, topic, content })
+  /**
+   * Sends a message to a channel topic. With `echo`, the server's message
+   * event for it carries `local_message_id`, which replaces a local echo.
+   */
+  sendStreamMessage(streamId: number, topic: string, content: string, echo?: LocalEcho): Promise<{ id: number }> {
+    return this.call('POST', '/messages', { type: 'stream', to: streamId, topic, content, ...echoParams(echo) })
   }
 
   /** Sends a direct message. `direct` replaced `private` at feature level 174. */
-  sendDirectMessage(userIds: number[], content: string, featureLevel: number): Promise<{ id: number }> {
+  sendDirectMessage(userIds: number[], content: string, featureLevel: number, echo?: LocalEcho): Promise<{ id: number }> {
     return this.call('POST', '/messages', {
       type: featureLevel >= 174 ? 'direct' : 'private',
       to: userIds,
       content,
+      ...echoParams(echo),
     })
   }
 

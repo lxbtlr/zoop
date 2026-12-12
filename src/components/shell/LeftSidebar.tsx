@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils'
 import { modKey } from '@/lib/platform'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { ui } from '@/components/dialogs/ui'
-import { clientFor, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
+import { clientFor, ensureTopics, openDm, revealColumn, selectView, signOut, switchAccount, toggleSection } from '@/state/actions'
 import { computeStrip, viewEntries } from '@/state/strip'
 import { dmKey } from '@/state/narrow'
 import {
@@ -423,6 +423,8 @@ function ChannelRow(props: {
     <div className={cn('rounded-md transition-colors', active && 'bg-foreground/10')} style={{ transitionDuration: `${EXPAND_MS}ms` }}>
       <button
         onClick={props.onClick}
+        // Resting the pointer on a channel loads its topics before the click.
+        onPointerEnter={() => void ensureTopics(props.accountId, sub.stream_id)}
         data-ctx="channel"
         data-stream-id={sub.stream_id}
         className={cn(
@@ -469,8 +471,11 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
     requestAnimationFrame(() => focusColumnComposer(key))
   }
 
-  if (!session?.topics[streamId]) {
-    return <div className="h-6 pl-8 text-[12px] leading-6 text-muted-foreground/70">Loading…</div>
+  if (entries.length === 0) {
+    const loading = !session?.topics[streamId] || session.topics[streamId].loading
+    return (
+      <div className="h-6 pl-8 text-[12px] leading-6 text-muted-foreground/70">{loading ? 'Loading…' : 'No topics yet'}</div>
+    )
   }
 
   return (

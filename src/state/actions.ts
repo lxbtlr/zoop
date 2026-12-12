@@ -14,7 +14,10 @@ import {
   type Account,
   type AppState,
   type ColumnPrefs,
+  streamUnread,
+  viewStreamId,
   type Session,
+  type Topic,
   type ViewKey,
 } from './store'
 import type { Message } from '@/zulip/types'
@@ -106,6 +109,9 @@ async function connect(account: Account, apiKey: string): Promise<void> {
         }
         if (s.activeView[account.id] == null) s.activeView[account.id] = defaultView(snap.subscriptions)
       })
+      // Warm the caches in the background: recent messages seed most
+      // columns, and topic lists make channels open at once.
+      void ensureRecent(account.id).then(() => prefetchTopics(account.id))
     },
     onEvents: (events) => {
       // Notifications read the state after the events applied. A message
@@ -400,6 +406,51 @@ export function markNarrowRead(accountId: string, spec: NarrowSpec): void {
 // --- Views ---------------------------------------------------------------------
 
 /** Loads the topic list of a stream, if it is missing or stale. */
+/** Topics of a stream known without a request: from loaded messages and unread data. */
+function knownTopics(sess: Session, streamId: number): Topic[] {
+  const byKey = new Map<string, Topic>()
+  const note = (key: string, name: string, id: number) => {
+    const t = byKey.get(key)
+    if (!t) byKey.set(key, { name, maxId: id })
+    else t.maxId = Math.max(t.maxId, id)
+  }
+  for (const m of Object.values(sess.messages)) {
+    if (m.type === 'stream' && m.stream_id === streamId) note(topicKey(m.subject), m.subject, m.id)
+  }
+  for (const [key, ids] of Object.entries(sess.unread[streamId] ?? {})) {
+    if (ids.length) note(key, sess.topicNames[streamId]?.[key] ?? key, Math.max(...ids))
+  }
+  return [...byKey.values()].sort((a, b) => b.maxId - a.maxId)
+}
+
+/** Requests that the topic prefetch runs at once, at most. */
+const TOPIC_PREFETCH_CONCURRENCY = 3
+/** Channels whose topics load in the background after connecting. */
+const TOPIC_PREFETCH_LIMIT = 40
+
+/**
+ * Loads topic lists in the background, so that selecting a channel shows its
+ * topics at once: the active channel, then channels with unread messages,
+ * then pinned channels, then the rest, up to a limit.
+ */
+async function prefetchTopics(accountId: string): Promise<void> {
+  const state = useApp.getState()
+  const session = state.sessions[accountId]
+  if (!session) return
+  const active = viewStreamId(state.activeView[accountId])
+  const subs = Object.values(session.subscriptions).filter((sub) => !sub.is_muted)
+  const score = (id: number) =>
+    id === active ? 0 : streamUnread(session, id) > 0 ? 1 : session.subscriptions[id]?.pin_to_top ? 2 : 3
+  const queue = subs
+    .map((sub) => sub.stream_id)
+    .sort((a, b) => score(a) - score(b))
+    .slice(0, TOPIC_PREFETCH_LIMIT)
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) await ensureTopics(accountId, id)
+  }
+  await Promise.all(Array.from({ length: TOPIC_PREFETCH_CONCURRENCY }, worker))
+}
+
 export async function ensureTopics(accountId: string, streamId: number): Promise<void> {
   const client = clientFor(accountId)
   const session = useApp.getState().sessions[accountId]
@@ -408,7 +459,8 @@ export async function ensureTopics(accountId: string, streamId: number): Promise
 
   setApp((s) => {
     const sess = s.sessions[accountId]
-    sess.topics[streamId] = { list: sess.topics[streamId]?.list ?? [], loading: true, stale: false }
+    // Until the server answers, the topics already known stand in.
+    sess.topics[streamId] = { list: sess.topics[streamId]?.list ?? knownTopics(sess, streamId), loading: true, stale: false }
   })
   try {
     const { topics } = await client.getStreamTopics(streamId)

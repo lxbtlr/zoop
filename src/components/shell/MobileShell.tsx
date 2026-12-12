@@ -102,7 +102,7 @@ export function MobileShell({ account }: { account: Account }) {
   }, [open])
 
   return (
-    <div ref={root} className="relative flex h-full flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div ref={root} className="relative flex h-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)]">
       <main className="flex min-h-0 flex-1 flex-col">
         <Strip account={account} />
       </main>

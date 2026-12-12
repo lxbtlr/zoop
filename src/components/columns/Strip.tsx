@@ -18,6 +18,14 @@ import { effectiveLayout, setApp, useApp, viewStreamId, type Account, type ViewK
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
 import { COLUMN_WIDTH, StripColumn } from './StripColumn'
 
+/**
+ * The header in the mobile layout: it reaches under the status bar, and is
+ * sticky and opaque. An installed iOS web app draws a blur over the top of
+ * the page unless a full-width, opaque, fixed or sticky element is there.
+ * See https://github.com/rexdotsh/ios-pwa-top-blur.
+ */
+const MOBILE_HEADER = 'sticky top-0 z-20 h-[calc(2.75rem+env(safe-area-inset-top))] bg-background pt-[env(safe-area-inset-top)]'
+
 /** True in a browser, where the main header holds the sidebar toggles. */
 const web = platform.kind === 'web'
 
@@ -33,7 +41,7 @@ export function Strip({ account }: { account: Account }) {
     return (
       <div className="flex h-full flex-col">
         {(web || mobile) && (
-          <header className="flex h-11 shrink-0 items-center px-2">
+          <header className={cn('flex h-11 shrink-0 items-center px-2', mobile && MOBILE_HEADER)}>
             <SidebarToggle />
             <span className="ml-auto">
               <PeopleToggle />
@@ -56,7 +64,7 @@ export function Strip({ account }: { account: Account }) {
   return (
     <div className="relative flex h-full flex-col">
       {/* A container: narrow headers drop the text labels first. */}
-      <header className={cn('@container flex h-11 shrink-0 items-center gap-2 border-b', web || mobile ? 'px-2' : 'px-3.5')}>
+      <header className={cn('@container flex h-11 shrink-0 items-center gap-2 border-b', web || mobile ? 'px-2' : 'px-3.5', mobile && MOBILE_HEADER)}>
         {(web || mobile) && <SidebarToggle />}
         <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
         <span className="truncate font-medium">{meta.title}</span>

@@ -182,11 +182,11 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
       />
 
       <header
-        ref={props.setHandleRef}
-        {...props.dragProps}
-        // The header is the drag handle; it is not a button for the keyboard.
-        tabIndex={-1}
-        onDoubleClick={() => setCollapsed(accountId, entry.key, true)}
+        // In the column layout the header is the drag handle; it is not a
+        // button for the keyboard. Focus layout has nothing to drag or collapse.
+        {...(props.focusLayout
+          ? {}
+          : { ref: props.setHandleRef, ...props.dragProps, tabIndex: -1, onDoubleClick: () => setCollapsed(accountId, entry.key, true) })}
         data-ctx="column"
         data-column-key={entry.key}
         className={cn(
@@ -227,12 +227,16 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           >
             {entry.pinned ? <PinOff /> : <Pin />}
           </HeaderButton>
-          <HeaderButton label="Hide" onClick={() => hideColumn(accountId, entry.key)}>
-            <EyeOff />
-          </HeaderButton>
-          <HeaderButton label="Collapse" onClick={() => setCollapsed(accountId, entry.key, true)}>
-            <ChevronsLeft />
-          </HeaderButton>
+          {!props.focusLayout && (
+            <>
+              <HeaderButton label="Hide" onClick={() => hideColumn(accountId, entry.key)}>
+                <EyeOff />
+              </HeaderButton>
+              <HeaderButton label="Collapse" onClick={() => setCollapsed(accountId, entry.key, true)}>
+                <ChevronsLeft />
+              </HeaderButton>
+            </>
+          )}
         </div>
       </header>
 

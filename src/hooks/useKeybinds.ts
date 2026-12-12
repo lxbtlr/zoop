@@ -10,7 +10,7 @@ import {
   setPinnedOrder,
   switchAccount,
 } from '@/state/actions'
-import { setApp, useApp } from '@/state/store'
+import { effectiveLayout, setApp, useApp } from '@/state/store'
 import { viewOrder } from '@/state/subscriptions'
 
 /**
@@ -48,7 +48,7 @@ export function useKeybinds(): void {
         return
       }
 
-      if (e.code === 'Period' && !e.shiftKey && accountId) {
+      if (e.code === 'Period' && !e.shiftKey && accountId && effectiveLayout(state, accountId) === 'columns') {
         const key = state.focusedColumn[accountId]
         if (key && getDisplayedOrder().includes(key)) {
           e.preventDefault()

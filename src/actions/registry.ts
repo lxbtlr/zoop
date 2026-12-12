@@ -60,7 +60,7 @@ import {
   toggleStar,
 } from '@/state/message-ops'
 import { convKeyOfMessage, dmKey, dmParticipants, topicKey } from '@/state/narrow'
-import { isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
+import { effectiveLayout, isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
 import { defineAction, type Action, type Target, type TargetKind, type TargetOf } from './types'
 
 const session = (accountId: string) => useApp.getState().sessions[accountId]
@@ -299,7 +299,8 @@ const columnActions = [
     label: (t) => (t.entry.collapsed ? 'Expand column' : 'Collapse column'),
     icon: ChevronsLeft,
     shortcut: '⌘.',
-    when: (t) => t.entry.narrow.kind !== 'feed',
+    // Focus layout shows one conversation: nothing to collapse or hide.
+    when: (t) => t.entry.narrow.kind !== 'feed' && effectiveLayout(useApp.getState(), t.accountId) === 'columns',
     run: (t) => setCollapsed(t.accountId, t.entry.key, !t.entry.collapsed),
   }),
   defineAction({
@@ -307,7 +308,8 @@ const columnActions = [
     kind: 'column',
     label: 'Hide column',
     icon: EyeOff,
-    when: (t) => t.entry.narrow.kind !== 'feed',
+    // Focus layout shows one conversation: nothing to collapse or hide.
+    when: (t) => t.entry.narrow.kind !== 'feed' && effectiveLayout(useApp.getState(), t.accountId) === 'columns',
     run: (t) => hideColumn(t.accountId, t.entry.key),
   }),
 ]

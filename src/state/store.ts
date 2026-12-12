@@ -241,6 +241,11 @@ export function useSession(accountId: string | null | undefined): Session | unde
 export const topicPolicy = (session: Session | undefined, streamId: number, key: string): VisibilityPolicy =>
   session?.userTopics[streamId]?.[key] ?? 0
 
+/** The layout in effect for an account's active view. Direct messages always use focus. */
+export function effectiveLayout(state: AppState, accountId: string): 'columns' | 'focus' {
+  return state.activeView[accountId] === 'dm' ? 'focus' : state.layout
+}
+
 /** Total unread count of one stream. Muted topics do not count. */
 export function streamUnread(session: Session | undefined, streamId: number): number {
   const byTopic = session?.unread[streamId]

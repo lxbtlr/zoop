@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { viewMeta } from '@/lib/view-meta'
 import { ensureRecent, ensureTopics, focusColumn, setDraftOpen, setLayout, setPinnedOrder, unpinColumn } from '@/state/actions'
 import type { StripEntry } from '@/state/strip'
-import { setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
+import { effectiveLayout, setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
 import { COLUMN_WIDTH, StripColumn } from './StripColumn'
 
@@ -118,8 +118,7 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
   const topics = useApp((s) => (streamId === null ? undefined : s.sessions[account.id]?.topics[streamId]))
   const focusedKey = useApp((s) => s.focusedColumn[account.id])
   const draftOpen = useApp((s) => s.draftOpen[account.id] ?? false)
-  // Direct messages always show one conversation at a time.
-  const layout = useApp((s) => (view === 'dm' ? 'focus' : s.layout))
+  const layout = useApp((s) => effectiveLayout(s, account.id))
 
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
   const [pointerInside, setPointerInside] = useState(false)

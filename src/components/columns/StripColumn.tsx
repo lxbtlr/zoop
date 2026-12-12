@@ -191,8 +191,9 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         data-ctx="column"
         data-column-key={entry.key}
         className={cn(
-          'group/header flex h-10 shrink-0 items-center gap-1.5 border-b',
-          props.focusLayout ? FOCUS_PADDING : 'cursor-grab pr-2 pl-3.5 active:cursor-grabbing',
+          'group/header flex h-10 shrink-0 items-center gap-1.5',
+          // The focus layout shows one conversation: its title runs straight into the messages.
+          props.focusLayout ? FOCUS_PADDING : 'cursor-grab border-b pr-2 pl-3.5 active:cursor-grabbing',
         )}
       >
         {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}

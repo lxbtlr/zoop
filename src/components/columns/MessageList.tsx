@@ -293,6 +293,7 @@ const MessageRow = memo(function MessageRow(props: {
   const avatarUrl = avatar ? new URL(avatar, realmUrl).toString() : null
   const name = sender?.full_name ?? m.sender_full_name
   const starred = m.flags.includes('starred')
+  const compact = useApp((s) => s.messageDensity === 'compact')
   const editing = useMessageEdit(
     (s) => s.current?.accountId === accountId && s.current.messageId === m.id && s.current.narrowKey === props.narrowKey,
   )
@@ -318,30 +319,34 @@ const MessageRow = memo(function MessageRow(props: {
       data-ctx={m.local_echo ? undefined : 'message'}
       data-message-id={m.id}
       data-narrow-key={props.narrowKey}
-      title={m.local_echo ? 'Sending…' : undefined}
+      // In the compact layout a message under its sender's name has no time beside it: the tooltip shows it.
+      title={m.local_echo ? 'Sending…' : compact && grouped ? formatTime(m.timestamp) : undefined}
       className={cn(
         'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
-        grouped ? 'py-0.5' : 'pt-2 pb-0.5',
+        compact ? (grouped ? 'py-px' : 'pt-1 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',
         m.local_echo && 'opacity-60',
       )}
     >
-      <div className="w-8 shrink-0">
-        {grouped ? (
-          <span className="invisible block pt-[3px] text-right text-[0.625rem] leading-5 text-muted-foreground tabular-nums group-hover/msg:visible">
-            {formatTime(m.timestamp).replace(/\s?[AP]M$/i, '')}
-          </span>
-        ) : (
-          <button
-            data-ctx="user"
-            data-user-id={m.sender_id}
-            aria-label={`View ${name}'s profile`}
-            onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
-          >
-            <UserAvatar src={avatarUrl} name={name} className="mt-0.5" />
-          </button>
-        )}
-      </div>
+      {/* The compact layout has no profile pictures. */}
+      {!compact && (
+        <div className="w-8 shrink-0">
+          {grouped ? (
+            <span className="invisible block pt-[3px] text-right text-[0.625rem] leading-5 text-muted-foreground tabular-nums group-hover/msg:visible">
+              {formatTime(m.timestamp).replace(/\s?[AP]M$/i, '')}
+            </span>
+          ) : (
+            <button
+              data-ctx="user"
+              data-user-id={m.sender_id}
+              aria-label={`View ${name}'s profile`}
+              onClick={() => openPanel({ kind: 'user', accountId, userId: m.sender_id })}
+            >
+              <UserAvatar src={avatarUrl} name={name} className="mt-0.5" />
+            </button>
+          )}
+        </div>
+      )}
       <div className="min-w-0 flex-1">
         {!grouped && (
           <div className="flex items-baseline gap-2">

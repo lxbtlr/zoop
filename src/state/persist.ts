@@ -14,6 +14,7 @@ type Persisted = {
   layout?: 'columns' | 'focus'
   drafts?: Record<string, Record<string, Draft>>
   textScale?: number
+  messageDensity?: 'default' | 'compact'
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -90,6 +91,7 @@ export function startPersisting(): () => void {
       layout: s.layout,
       drafts: s.drafts,
       textScale: s.textScale,
+      messageDensity: s.messageDensity,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

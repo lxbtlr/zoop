@@ -70,6 +70,7 @@ export async function boot(): Promise<void> {
     s.layout = saved.layout ?? 'columns'
     s.drafts = saved.drafts ?? {}
     s.textScale = saved.textScale ?? 1
+    s.messageDensity = saved.messageDensity ?? 'default'
     s.hydrated = true
   })
   startPersisting()

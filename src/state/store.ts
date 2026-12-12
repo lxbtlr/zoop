@@ -178,6 +178,8 @@ export type AppState = {
   columnPrefs: Record<string, Partial<Record<ViewKey, ColumnPrefs>>>
   /** Size of text and spacing, as a factor of the default (see text-scale.ts). */
   textScale: number
+  /** How messages show. Compact: no profile pictures, less space between messages. */
+  messageDensity: 'default' | 'compact'
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -270,6 +272,7 @@ export const useApp = create<AppState>()(
     columnPrefs: {},
     drafts: {},
     textScale: 1,
+    messageDensity: 'default',
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

@@ -164,6 +164,7 @@ function PermissionRow() {
 function AppearanceSettings() {
   const layout = useApp((s) => s.layout)
   const textScale = useApp((s) => s.textScale)
+  const density = useApp((s) => s.messageDensity)
   const left = useApp((s) => s.leftSidebarOpen)
   const right = useApp((s) => s.rightSidebarOpen)
   return (
@@ -184,6 +185,26 @@ function AppearanceSettings() {
             </button>
           ))}
         </div>
+      </PanelSection>
+      <PanelSection title="Messages" description="How messages show, on this device.">
+        <PanelRow label="Default" description="Profile pictures, and space between senders.">
+          <input
+            type="radio"
+            name="density"
+            checked={density === 'default'}
+            onChange={() => setApp((s) => void (s.messageDensity = 'default'))}
+            className="size-4 accent-foreground"
+          />
+        </PanelRow>
+        <PanelRow label="Compact" description="No profile pictures, and less space: more messages fit on the screen.">
+          <input
+            type="radio"
+            name="density"
+            checked={density === 'compact'}
+            onChange={() => setApp((s) => void (s.messageDensity = 'compact'))}
+            className="size-4 accent-foreground"
+          />
+        </PanelRow>
       </PanelSection>
       <PanelSection title="Layout" description="How a view shows its conversations.">
         <PanelRow label="Columns" description="All conversations side by side.">

@@ -1,13 +1,17 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource/lato/400.css";
+@import "@fontsource/lato/400-italic.css";
+@import "@fontsource/lato/700.css";
+@import "@fontsource/lato/700-italic.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    /* Inter when installed, else the system font (SF Pro on macOS). */
-    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* Lato, bundled with the app. */
+    --font-sans: "Lato", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -137,7 +141,6 @@
   }
   body {
     @apply bg-shell text-[13px] text-foreground cursor-default select-none;
-    font-feature-settings: "cv11", "ss01";
   }
   /* Controls show the pointer cursor; the rest of the app keeps the arrow. */
   :is(button, a[href], summary, select, label[for], [role="button"], [role="tab"], [role="menuitem"],

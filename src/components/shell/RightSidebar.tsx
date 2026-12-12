@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { VirtualList } from '@/components/VirtualList'
+import { useIsMobile } from '@/lib/mobile'
 import { focusColumnComposer } from '@/lib/column-focus'
 import { closeDrawer } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
@@ -37,8 +38,9 @@ export function RightSidebar({ account, className }: { account: Account; classNa
 
 // --- People ----------------------------------------------------------------------
 
-/** Height of each row of the people list, headings included. */
+/** Height of each row of the people list, headings included. Taller in the mobile layout, for touch. */
 const ROW_HEIGHT = 28
+const MOBILE_ROW_HEIGHT = 40
 
 type Row = { kind: 'heading'; group: PeopleGroup; collapsed: boolean } | { kind: 'person'; userId: number }
 
@@ -48,6 +50,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
   const focusedKey = useApp((s) => s.focusedColumn[account.id] ?? null)
   const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const mobile = useIsMobile()
   const streamId = viewStreamId(view)
 
   useEffect(() => {
@@ -91,7 +94,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
       />
       <VirtualList
         items={rows}
-        rowHeight={ROW_HEIGHT}
+        rowHeight={mobile ? MOBILE_ROW_HEIGHT : ROW_HEIGHT}
         className="-mr-1 min-h-0 flex-1 pr-1"
         getKey={(row) => (row.kind === 'heading' ? `h-${row.group.id}` : row.userId)}
         renderRow={(row) =>
@@ -131,7 +134,7 @@ function PersonRow(props: { account: Account; session: Session; userId: number }
         requestAnimationFrame(() => focusColumnComposer(key))
       }}
       title={self ? undefined : `Message ${user.full_name}`}
-      className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      className="flex size-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
     >
       <span className="relative shrink-0">
         <UserAvatar src={avatar} name={user.full_name} className="size-5 rounded-[5px] text-[0.5rem]" />

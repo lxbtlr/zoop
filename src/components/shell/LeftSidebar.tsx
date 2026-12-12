@@ -43,7 +43,8 @@ export function LeftSidebar({ account }: { account: Account }) {
 
   return (
     <aside className="flex w-60 shrink-0 flex-col pb-2 pl-2">
-      <div data-drag className="flex items-center gap-1 px-1 pb-3">
+      {/* Same height as the panel header, below the panel's 1px border, so both rows share a center line. */}
+      <div data-tauri-drag-region="deep" className="mt-px mb-2 flex h-11 shrink-0 items-center gap-1 px-1">
         <OrgSwitcher account={account} />
         <button
           className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground"

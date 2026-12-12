@@ -24,6 +24,7 @@ import { useApp, type Account } from '@/state/store'
 import { PresenceDot } from '@/components/shell/Presence'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { TopicSwitcher } from './TopicSwitcher'
 
 export const COLUMN_WIDTH = 440
 
@@ -204,9 +205,14 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
               <span style={{ color: props.color }}>#</span> {channelName}
             </span>
           )}
-          <span className={cn('truncate text-[0.8125rem] font-medium', entry.title === '' && 'italic')} title={title}>
-            {title}
-          </span>
+          {props.focusLayout ? (
+            // One conversation shows at a time: its title picks another.
+            <TopicSwitcher accountId={accountId} current={entry.key} title={entry.title} />
+          ) : (
+            <span className={cn('truncate text-[0.8125rem] font-medium', entry.title === '' && 'italic')} title={title}>
+              {title}
+            </span>
+          )}
         </span>
         {entry.unread > 0 && (
           <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-sky-300 tabular-nums">

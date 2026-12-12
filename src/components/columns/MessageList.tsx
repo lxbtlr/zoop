@@ -39,6 +39,8 @@ type Props = {
    * conversation and opens it; `highlight` shows search matches.
    */
   feed?: { highlight: boolean; onOpen: (convKey: string) => void }
+  /** Classes for the content box, such as side padding that centers it. */
+  contentClassName?: string
 }
 
 export function MessageList(props: Props) {
@@ -121,7 +123,7 @@ export function MessageList(props: Props) {
         onClick={openExternalLink}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
-        <div ref={contentRef} className="flex flex-col pb-2">
+        <div ref={contentRef} className={cn('flex flex-col pb-2', props.contentClassName)}>
           {narrow?.foundOldest && items.length > 0 && (
             <div className="px-4 pt-6 pb-2 text-center text-xs text-muted-foreground">Start of conversation</div>
           )}

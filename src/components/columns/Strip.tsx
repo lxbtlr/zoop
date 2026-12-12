@@ -1,14 +1,15 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
 import { SortableContext, arrayMove, horizontalListSortingStrategy } from '@dnd-kit/sortable'
-import { Plus } from 'lucide-react'
+import { Columns3, Plus, RectangleVertical } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useStrip } from '@/hooks/useStrip'
 import { setDisplayedOrder } from '@/lib/column-focus'
 import { modKey } from '@/lib/platform'
+import { cn } from '@/lib/utils'
 import { viewMeta } from '@/lib/view-meta'
-import { ensureRecent, ensureTopics, setDraftOpen, setPinnedOrder, unpinColumn } from '@/state/actions'
+import { ensureRecent, ensureTopics, focusColumn, setDraftOpen, setLayout, setPinnedOrder, unpinColumn } from '@/state/actions'
 import type { StripEntry } from '@/state/strip'
 import { setApp, useApp, viewStreamId, type Account, type ViewKey } from '@/state/store'
 import { DRAFT_KEY, DraftColumn } from './DraftColumn'
@@ -41,8 +42,9 @@ export function Strip({ account }: { account: Account }) {
         <meta.icon className="size-4 shrink-0" style={{ color: meta.color }} strokeWidth={2.25} />
         <span className="truncate font-medium">{meta.title}</span>
         <ColumnCount accountId={account.id} view={view} />
+        <LayoutSwitch className="ml-auto" />
         {canCompose && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setDraftOpen(account.id, true)}>
+          <Button variant="ghost" size="sm" onClick={() => setDraftOpen(account.id, true)}>
             <Plus />
             {streamId === null ? 'New message' : 'New topic'}
           </Button>
@@ -50,6 +52,35 @@ export function Strip({ account }: { account: Account }) {
       </header>
 
       <Columns key={view} account={account} view={view} streamName={sub?.name} />
+    </div>
+  )
+}
+
+/** Columns or Focus, as a two-button group. */
+function LayoutSwitch({ className }: { className?: string }) {
+  const layout = useApp((s) => s.layout)
+  const options = [
+    { value: 'columns' as const, label: 'Columns', icon: Columns3 },
+    { value: 'focus' as const, label: 'Focus', icon: RectangleVertical },
+  ]
+  return (
+    <div role="radiogroup" aria-label="Layout" className={cn('flex gap-0.5 rounded-md bg-muted p-0.5', className)}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="radio"
+          aria-checked={layout === o.value}
+          title={o.label}
+          onClick={() => setLayout(o.value)}
+          className={cn(
+            'flex h-6 items-center gap-1.5 rounded px-2 text-[12px] text-muted-foreground transition-colors hover:text-foreground',
+            layout === o.value && 'bg-background text-foreground shadow-sm',
+          )}
+        >
+          <o.icon className="size-3.5" />
+          {o.label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -82,6 +113,7 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
   const topics = useApp((s) => (streamId === null ? undefined : s.sessions[account.id]?.topics[streamId]))
   const focusedKey = useApp((s) => s.focusedColumn[account.id])
   const draftOpen = useApp((s) => s.draftOpen[account.id] ?? false)
+  const layout = useApp((s) => s.layout)
 
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
   const [pointerInside, setPointerInside] = useState(false)
@@ -110,6 +142,12 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
     setDisplayedOrder([...(draftOpen ? [DRAFT_KEY] : []), ...entries.filter((e) => !e.collapsed).map((e) => e.key)])
   }, [entries, draftOpen])
 
+  // Focus layout shows the focused column, or the first one.
+  const focusEntry = entries.find((e) => e.key === focusedKey) ?? entries[0]
+  useEffect(() => {
+    if (layout === 'focus' && focusEntry && focusEntry.key !== focusedKey && !draftOpen) focusColumn(account.id, focusEntry.key)
+  }, [layout, focusEntry, focusedKey, draftOpen, account.id])
+
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return
     applyDrop(account.id, entries, String(active.id), String(over.id))
@@ -117,6 +155,35 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
 
   if (streamId !== null && (!topics || (topics.loading && topics.list.length === 0))) {
     return <StripSkeleton />
+  }
+
+  if (layout === 'focus') {
+    return (
+      <div ref={setScrollRoot} className="flex min-h-0 flex-1 overflow-hidden">
+        {draftOpen ? (
+          <div className="flex flex-1 justify-center">
+            <DraftColumn account={account} view={view} streamName={props.streamName} />
+          </div>
+        ) : focusEntry ? (
+          <DndContext>
+            <SortableContext items={[focusEntry.key]}>
+              <StripColumn
+                key={focusEntry.key}
+                account={account}
+                entry={focusEntry}
+                color={subscriptions?.[focusEntry.narrow.kind === 'stream' ? focusEntry.narrow.streamId : -1]?.color}
+                showChannel={streamId === null && focusEntry.streamId !== undefined}
+                focused
+                focusLayout
+                scrollRoot={scrollRoot}
+              />
+            </SortableContext>
+          </DndContext>
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-muted-foreground">{emptyText(view)}</div>
+        )}
+      </div>
+    )
   }
 
   const pinnedCount = entries.filter((e) => e.pinned).length

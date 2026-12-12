@@ -92,7 +92,8 @@ function moveColumnFocus(accountId: string, delta: number): void {
   const current = order.indexOf(useApp.getState().focusedColumn[accountId] ?? '')
   const next = current < 0 ? 0 : Math.max(0, Math.min(order.length - 1, current + delta))
   focusColumn(accountId, order[next])
-  focusColumnComposer(order[next])
+  // In focus layout the column appears only after this render.
+  requestAnimationFrame(() => focusColumnComposer(order[next]))
 }
 
 /** Moves the focused column among the pinned columns. An unpinned column gets pinned last. */

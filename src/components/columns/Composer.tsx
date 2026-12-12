@@ -24,6 +24,7 @@ export function Composer(props: {
   accountId: string
   /** Registers the composer for actions such as "Quote and reply". */
   columnKey?: string
+  className?: string
   ref?: React.Ref<HTMLTextAreaElement>
   placeholder: string
   topicInput?: { value: string; onChange: (value: string) => void; ref?: React.Ref<HTMLInputElement> }
@@ -148,7 +149,8 @@ export function Composer(props: {
   }
 
   return (
-    <div className="relative shrink-0 px-3 pb-3">
+    <div className={cn('relative shrink-0 px-3 pb-3', props.className)}>
+      <div className="relative">
       {ac.items.length > 0 && (
         <SuggestionList items={ac.items} index={ac.index} onPick={accept} onHover={ac.setIndex} />
       )}
@@ -236,6 +238,7 @@ export function Composer(props: {
         </div>
         {uploads > 0 && <div className="px-3 pb-1.5 text-[11px] text-muted-foreground">Uploading…</div>}
       </div>
+      </div>
     </div>
   )
 }
@@ -294,7 +297,7 @@ function SuggestionList(props: {
   onHover: (i: number) => void
 }) {
   return (
-    <div className="absolute inset-x-3 bottom-full z-30 mb-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-xl animate-in fade-in-0 slide-in-from-bottom-1">
+    <div className="absolute inset-x-0 bottom-full z-30 mb-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-xl animate-in fade-in-0 slide-in-from-bottom-1">
       {props.items.map((s, i) => (
         <button
           key={s.key}

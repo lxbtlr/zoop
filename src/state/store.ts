@@ -136,6 +136,8 @@ export type AppState = {
   draftOpen: Record<string, boolean>
   leftSidebarOpen: boolean
   rightSidebarOpen: boolean
+  /** Columns: all columns side by side. Focus: one conversation, full width. */
+  layout: 'columns' | 'focus'
   /** True while the add-organization flow shows over the signed-in app. */
   addingAccount: boolean
   paletteOpen: boolean
@@ -191,6 +193,7 @@ export const useApp = create<AppState>()(
     draftOpen: {},
     leftSidebarOpen: true,
     rightSidebarOpen: false,
+    layout: 'columns',
     addingAccount: false,
     paletteOpen: false,
   })),

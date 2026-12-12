@@ -62,6 +62,7 @@ export async function boot(): Promise<void> {
     s.collapsedSections = saved.collapsedSections ?? {}
     s.leftSidebarOpen = saved.leftSidebarOpen ?? true
     s.rightSidebarOpen = saved.rightSidebarOpen ?? false
+    s.layout = saved.layout ?? 'columns'
     s.hydrated = true
   })
   startPersisting()
@@ -552,6 +553,14 @@ export function focusColumn(accountId: string, key: string | null): void {
   if (useApp.getState().focusedColumn[accountId] === key) return
   setApp((s) => {
     s.focusedColumn[accountId] = key
+  })
+}
+
+/** Switches the layout. Focus mode lists the view's conversations in the right sidebar. */
+export function setLayout(layout: 'columns' | 'focus'): void {
+  setApp((s) => {
+    s.layout = layout
+    if (layout === 'focus') s.rightSidebarOpen = true
   })
 }
 

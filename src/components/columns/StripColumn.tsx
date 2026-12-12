@@ -26,6 +26,9 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 
 export const COLUMN_WIDTH = 380
+
+/** Side padding that centers content at most 650px wide, as in the focus layout. */
+export const FOCUS_PADDING = 'px-[max(0.875rem,calc((100%-650px)/2))]'
 export const TAB_WIDTH = 36
 
 const EMPTY = {}
@@ -38,6 +41,8 @@ type Props = {
   showChannel?: boolean
   focused: boolean
   scrollRoot: HTMLElement | null
+  /** Focus layout: the only column, full width, with its content centered. */
+  focusLayout?: boolean
 }
 
 /** One column of the strip: a topic or a DM conversation. Collapsed, a vertical tab. */
@@ -54,9 +59,9 @@ export const StripColumn = memo(function StripColumn(props: Props) {
     <div
       ref={sortable.setNodeRef}
       style={style}
-      className={cn('h-full shrink-0', sortable.isDragging && 'z-10 opacity-60 shadow-2xl')}
+      className={cn('h-full shrink-0', props.focusLayout && 'w-full', sortable.isDragging && 'z-10 opacity-60 shadow-2xl')}
     >
-      {props.entry.collapsed ? (
+      {props.entry.collapsed && !props.focusLayout ? (
         <CollapsedTab {...props} dragProps={dragProps} />
       ) : (
         <ExpandedColumn {...props} dragProps={dragProps} setHandleRef={sortable.setActivatorNodeRef} />
@@ -164,8 +169,12 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
     <section
       ref={rootRef}
       onPointerDownCapture={onFocus}
-      className={cn('relative flex h-full flex-col border-r bg-background transition-colors', focused && 'bg-[color-mix(in_oklch,var(--background),white_1.8%)]')}
-      style={{ width: COLUMN_WIDTH }}
+      className={cn(
+        'relative flex h-full flex-col bg-background transition-colors',
+        !props.focusLayout && 'border-r',
+        focused && !props.focusLayout && 'bg-[color-mix(in_oklch,var(--background),white_1.8%)]',
+      )}
+      style={{ width: props.focusLayout ? '100%' : COLUMN_WIDTH }}
     >
       <div
         className={cn('absolute inset-x-0 top-0 z-10 h-[2px] transition-opacity', focused ? 'opacity-100' : 'opacity-0')}
@@ -180,7 +189,10 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         onDoubleClick={() => setCollapsed(accountId, entry.key, true)}
         data-ctx="column"
         data-column-key={entry.key}
-        className="group/header flex h-10 shrink-0 cursor-grab items-center gap-1.5 border-b pr-2 pl-3.5 active:cursor-grabbing"
+        className={cn(
+          'group/header flex h-10 shrink-0 items-center gap-1.5 border-b',
+          props.focusLayout ? FOCUS_PADDING : 'cursor-grab pr-2 pl-3.5 active:cursor-grabbing',
+        )}
       >
         {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45 text-muted-foreground" />}
         {dmPartner !== undefined && <PresenceDot accountId={accountId} userId={dmPartner} />}
@@ -233,13 +245,15 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         messages={messages ?? EMPTY}
         users={users ?? EMPTY}
         onLoadOlder={onLoadOlder}
+        contentClassName={props.focusLayout ? FOCUS_PADDING : undefined}
         feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
-      {!isFeed && <TypingLine accountId={accountId} convKey={convKey} />}
+      {!isFeed && <TypingLine accountId={accountId} convKey={convKey} className={props.focusLayout ? FOCUS_PADDING : undefined} />}
 
       {!isFeed && (
         <Composer
+          className={props.focusLayout ? FOCUS_PADDING : undefined}
           onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}
@@ -254,7 +268,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
 }
 
 /** "Ada is typing…" above the composer, while someone types in this conversation. */
-function TypingLine({ accountId, convKey }: { accountId: string; convKey: string }) {
+function TypingLine({ accountId, convKey, className }: { accountId: string; convKey: string; className?: string }) {
   const typers = useApp((s) => s.sessions[accountId]?.typing[convKey])
   const users = useApp((s) => s.sessions[accountId]?.users)
   const names = Object.keys(typers ?? {}).map((id) => users?.[Number(id)]?.full_name.split(' ')[0] ?? 'Someone')
@@ -266,7 +280,7 @@ function TypingLine({ accountId, convKey }: { accountId: string; convKey: string
         ? `${names[0]} and ${names[1]} are typing`
         : 'Several people are typing'
   return (
-    <div className="flex h-5 shrink-0 items-center gap-1.5 px-4 text-[12px] text-muted-foreground">
+    <div className={cn('flex h-5 shrink-0 items-center gap-1.5 px-4 text-[12px] text-muted-foreground', className)}>
       <span className="flex gap-0.5" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />

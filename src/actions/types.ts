@@ -23,6 +23,8 @@ export type Action<K extends TargetKind = TargetKind> = {
   icon?: LucideIcon
   /** Shortcut hint shown in menus. */
   shortcut?: string
+  /** The one-letter key that runs it in the right-click menu. Without it, the menu gives it a free key. */
+  menuKey?: string
   destructive?: boolean
   /** Without it, the action applies to every target of its kind. */
   when?: (t: TargetOf<K>) => boolean

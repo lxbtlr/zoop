@@ -4,13 +4,15 @@ import { toast } from 'sonner'
 import { RealmIcon } from '@/components/shell/Identity'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { ui } from '@/components/dialogs/ui'
+import { useEmojiTable } from '@/hooks/useEmoji'
 import { Switch } from '@/components/ui/switch'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { TEXT_SCALES } from '@/lib/text-scale'
 import { cn } from '@/lib/utils'
 import { clientFor, setLayout, signOut } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
-import { setApp, useActiveAccount, useApp, type ThemeSetting } from '@/state/store'
+import { DEFAULT_QUICK_REACTIONS, setApp, useActiveAccount, useApp, type ThemeSetting } from '@/state/store'
 import { platform } from '@/platform'
 import type { NotificationState } from '@/platform/types'
 import type { NotificationSettings } from '@/zulip/types'
@@ -167,6 +169,54 @@ const THEMES: [ThemeSetting, string][] = [
   ['dark', 'Dark'],
 ]
 
+/** The quick reactions at the top of a message's menu. Each slot opens the emoji picker. */
+function QuickReactionSettings() {
+  const names = useApp((s) => s.quickReactions)
+  const accountId = useApp((s) => s.activeAccountId) ?? undefined
+  const table = useEmojiTable(accountId)
+  const isDefault = names.join() === DEFAULT_QUICK_REACTIONS.join()
+
+  async function pick(slot: number) {
+    if (!accountId) return
+    const emoji = await ui.pickEmoji(accountId)
+    if (emoji) setApp((s) => void (s.quickReactions[slot] = emoji.name))
+  }
+
+  return (
+    <PanelSection
+      title="Quick reactions"
+      description="The emoji at the top of a message's menu, with keys 1 to 5, on this device. Click one to change it."
+    >
+      <div className="flex items-center gap-1 p-2">
+        {names.map((name, i) => {
+          const e = table?.get(name)
+          return (
+            <button
+              key={i}
+              onClick={() => void pick(i)}
+              disabled={!accountId}
+              title={`:${name}:`}
+              className="relative flex size-9 items-center justify-center rounded-md text-[1.25rem] hover:bg-foreground/5 disabled:opacity-50"
+            >
+              {e?.imageUrl ? <img src={e.imageUrl} alt="" className="size-6 object-contain" /> : (e?.glyph ?? '?')}
+              <Kbd className="absolute -right-0.5 -bottom-0.5 h-3.5 min-w-3.5 px-0.5 text-[0.625rem] leading-none">{i + 1}</Kbd>
+            </button>
+          )
+        })}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          disabled={isDefault}
+          onClick={() => setApp((s) => void (s.quickReactions = DEFAULT_QUICK_REACTIONS))}
+        >
+          Reset
+        </Button>
+      </div>
+    </PanelSection>
+  )
+}
+
 function AppearanceSettings() {
   const layout = useApp((s) => s.layout)
   const textScale = useApp((s) => s.textScale)
@@ -210,6 +260,7 @@ function AppearanceSettings() {
           ))}
         </div>
       </PanelSection>
+      <QuickReactionSettings />
       <PanelSection title="Messages" description="How messages show, on this device.">
         <PanelRow label="Default" description="Profile pictures, and space between senders.">
           <input

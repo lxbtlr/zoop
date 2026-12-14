@@ -16,6 +16,7 @@ type Persisted = {
   textScale?: number
   messageDensity?: MessageDensity
   theme?: ThemeSetting
+  quickReactions?: string[]
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -94,6 +95,7 @@ export function startPersisting(): () => void {
       textScale: s.textScale,
       messageDensity: s.messageDensity,
       theme: s.theme,
+      quickReactions: s.quickReactions,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

@@ -138,6 +138,7 @@ const messageActions = [
     kind: 'message',
     label: 'Quote and reply',
     icon: Quote,
+    menuKey: 'r',
     run: async (t) => {
       await quoteAndReply(t)
     },
@@ -177,6 +178,7 @@ const messageActions = [
     kind: 'message',
     label: 'Copy Markdown',
     icon: Code,
+    menuKey: 'c',
     run: async (t) => copy(await getRawContent(t.accountId, t.message.id), 'Markdown'),
   }),
   defineAction({

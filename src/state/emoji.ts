@@ -15,9 +15,6 @@ export type EmojiEntry = {
   imageUrl?: string
 }
 
-/** Quick reactions, by Zulip emoji name. */
-export const QUICK_REACTIONS = ['+1', 'tada', 'heart', 'joy', 'eyes', 'check']
-
 /** The character for a Zulip Unicode emoji code, such as `1f44d` or `1f468-200d-1f4bb`. */
 export function glyphForCode(code: string): string | undefined {
   try {

@@ -8,6 +8,7 @@ import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow
 import { loadPersisted, secrets, startPersisting } from './persist'
 import { applyStartRoute, startRouteSync } from '@/lib/route'
 import {
+  DEFAULT_QUICK_REACTIONS,
   emptyPrefs,
   emptySession,
   setApp,
@@ -73,6 +74,7 @@ export async function boot(): Promise<void> {
     s.textScale = saved.textScale ?? 1
     s.messageDensity = saved.messageDensity ?? 'default'
     s.theme = saved.theme ?? 'system'
+    s.quickReactions = saved.quickReactions ?? DEFAULT_QUICK_REACTIONS
     applyStartRoute(s)
     s.hydrated = true
   })

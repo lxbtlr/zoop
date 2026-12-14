@@ -17,6 +17,9 @@ import type {
   VisibilityPolicy,
 } from '@/zulip/types'
 
+/** The default quick reactions, by Zulip emoji name. Settings can change them. */
+export const DEFAULT_QUICK_REACTIONS = ['+1', 'tada', 'heart', 'joy', 'eyes']
+
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
   id: string
@@ -199,6 +202,8 @@ export type AppState = {
   messageDensity: MessageDensity
   /** Light or dark colors (see theme.ts). */
   theme: ThemeSetting
+  /** Emoji names for one-click reactions at the top of a message's menu. */
+  quickReactions: string[]
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -293,6 +298,7 @@ export const useApp = create<AppState>()(
     textScale: 1,
     messageDensity: 'default',
     theme: 'system',
+    quickReactions: DEFAULT_QUICK_REACTIONS,
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

@@ -156,14 +156,11 @@ export type DraftAttachment = { url: string; filename: string }
 /** A quoted message in a composer. `markdown` is the quote as it goes into the message. */
 export type Quote = { messageId: number; sender: string; excerpt: string; markdown: string }
 
-/** A quote and the reply written under it. */
-export type DraftReply = { quote: Quote; text: string }
+/** An addon card of an unsent message: a reply, a poll, a to-do list. `kind` names its kind in the composer's addons. */
+export type DraftAddon = { kind: string; state: unknown }
 
-/**
- * An unsent message. `topic` belongs to a draft of a new topic. The message
- * sends as the replies, in order, then `content`, then the attachments.
- */
-export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[]; replies?: DraftReply[] }
+/** An unsent message. `topic` belongs to a draft of a new topic. `addons` are in card order. */
+export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[]; addons?: DraftAddon[] }
 
 export type OrgSettings = {
   topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'

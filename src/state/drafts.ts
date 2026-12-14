@@ -13,19 +13,18 @@ export function getDraft(accountId: string, key: string): Draft | undefined {
   return useApp.getState().drafts[accountId]?.[key]
 }
 
-const isEmpty = (d: Draft) => !d.content.trim() && !d.topic?.trim() && !d.attachments?.length && !d.replies?.length
+const isEmpty = (d: Draft) => !d.content.trim() && !d.topic?.trim() && !d.attachments?.length && !d.addons?.length
 
 const sameAttachments = (a: Draft['attachments'], b: Draft['attachments']) =>
   (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x.url === b?.[i].url)
 
-const sameReplies = (a: Draft['replies'], b: Draft['replies']) =>
-  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x.text === b?.[i].text && x.quote.messageId === b?.[i].quote.messageId)
+const sameAddons = (a: Draft['addons'], b: Draft['addons']) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
-/** Changes part of a draft. A draft with no content, topic, attachments or replies goes away. */
+/** Changes part of a draft. A draft with no content, topic, attachments or addons goes away. */
 export function updateDraft(accountId: string, key: string, patch: Partial<Draft>): void {
   const current = getDraft(accountId, key)
   const next: Draft = { content: '', ...current, ...patch }
-  if (current && current.content === next.content && current.topic === next.topic && sameAttachments(current.attachments, next.attachments) && sameReplies(current.replies, next.replies)) return
+  if (current && current.content === next.content && current.topic === next.topic && sameAttachments(current.attachments, next.attachments) && sameAddons(current.addons, next.addons)) return
   if (!current && isEmpty(next)) return
   setApp((s) => {
     const byKey = (s.drafts[accountId] ??= {})

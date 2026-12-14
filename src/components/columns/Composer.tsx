@@ -1,4 +1,4 @@
-import { ArrowUp, LineSquiggle, Paperclip } from 'lucide-react'
+import { ArrowUp, LineSquiggle, Paperclip, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -14,7 +14,7 @@ import { registerComposer } from '@/lib/composer-registry'
 import { useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { clientFor, ensureTopics } from '@/state/actions'
-import { useApp, type DraftAttachment } from '@/state/store'
+import { useApp, type DraftAttachment, type DraftReply, type Quote } from '@/state/store'
 import { getDraft, updateDraft } from '@/state/drafts'
 import { attachmentLink, isImageName, type Attachment } from '@/lib/attachments'
 import { AttachmentTray } from './ComposerAttachments'
@@ -24,13 +24,28 @@ const MAX_COMPOSER_HEIGHT = 220
 /** Milliseconds of no typing before a draft saves. */
 const DRAFT_SAVE_DELAY_MS = 300
 
-/** Makes the ids of attachments in all composers. */
-let nextAttachmentId = 0
+/** Makes the ids of attachments and replies in all composers. */
+let nextId = 0
+
+/** A quote in the composer and the reply written under it. */
+type Reply = DraftReply & { id: number }
+
+/** The id of the main text field, below the replies. */
+const MAIN = 0
+
+/** The text of a message: each quote with its reply, then the main text, then the attachment links. */
+function messageText(replies: DraftReply[], content: string, uploaded: DraftAttachment[]): string {
+  const blocks = replies.map((r) => [r.quote.markdown, r.text.trim()].filter(Boolean).join('\n'))
+  blocks.push(content.trim(), uploaded.map(attachmentLink).join('\n'))
+  return blocks.filter(Boolean).join('\n\n')
+}
 
 /**
  * Message input. Enter sends, Shift+Enter adds a line, Escape leaves.
  * Typing @, # or : shows suggestions. Pasted or dropped files upload at once
  * and show as tiles below the text; their links go into the message when it sends.
+ * A quoted message shows as a card with its own reply field; the up and down
+ * arrows move between the fields at their first and last lines.
  * With `topicInput`, a topic field shows above the message field.
  */
 export function Composer(props: {
@@ -60,10 +75,12 @@ export function Composer(props: {
 }) {
   const { accountId, draftKey } = props
   const mobile = useIsMobile()
-  const [content, setContent] = useState(() => (draftKey ? getDraft(accountId, draftKey)?.content : undefined) ?? props.initialContent ?? '')
+  const draft = draftKey ? getDraft(accountId, draftKey) : undefined
+  const [content, setContent] = useState(() => draft?.content ?? props.initialContent ?? '')
+  const [replies, setReplies] = useState<Reply[]>(() => (draft?.replies ?? []).map((r) => ({ ...r, id: ++nextId })))
   const [attachments, setAttachments] = useState<Attachment[]>(() =>
-    ((draftKey ? getDraft(accountId, draftKey)?.attachments : undefined) ?? []).map((upload) => ({
-      id: ++nextAttachmentId,
+    (draft?.attachments ?? []).map((upload) => ({
+      id: ++nextId,
       name: upload.filename,
       image: isImageName(upload.filename),
       upload,
@@ -71,42 +88,106 @@ export function Composer(props: {
   )
   const uploading = attachments.some((a) => !a.upload)
   const uploaded = useMemo(() => attachments.flatMap((a) => (a.upload ? [a.upload] : [])), [attachments])
+  const savedReplies = useMemo(() => replies.map(({ quote, text }) => ({ quote, text })), [replies])
+  const empty = !content.trim() && replies.length === 0 && attachments.length === 0
   const [dragOver, setDragOver] = useState(false)
-  const textRef = useRef<HTMLTextAreaElement | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const ac = useAutocomplete(accountId)
+
+  // Text fields by id: MAIN, or the id of a reply. Field order is the replies, then MAIN.
+  const fields = useRef(new Map<number, HTMLTextAreaElement>())
+  const order = [...replies.map((r) => r.id), MAIN]
+  const fieldRef = (id: number) => (el: HTMLTextAreaElement | null) => {
+    if (el) fields.current.set(id, el)
+    else fields.current.delete(id)
+  }
+  /** Puts the caret in a field, at its start or its end. */
+  function focusField(id: number, at: 'start' | 'end') {
+    const el = fields.current.get(id)
+    if (!el) return
+    el.focus()
+    const pos = at === 'start' ? 0 : el.value.length
+    el.setSelectionRange(pos, pos)
+  }
+  // A new quote takes the caret into its reply field after it renders.
+  const focusNext = useRef<number | null>(null)
+  useEffect(() => {
+    if (focusNext.current === null) return
+    focusField(focusNext.current, 'end')
+    focusNext.current = null
+  }, [replies])
 
   const { ref } = props
-  const setRefs = useCallback(
+  const mainRef = useCallback(
     (el: HTMLTextAreaElement | null) => {
-      textRef.current = el
+      fieldRef(MAIN)(el)
       if (typeof ref === 'function') ref(el)
       else if (ref) (ref as React.RefObject<HTMLTextAreaElement | null>).current = el
     },
     [ref],
   )
 
+  // Local previews of pasted images go away with the composer.
+  const current = useRef(attachments)
+  useEffect(() => {
+    current.current = attachments
+  }, [attachments])
+  useEffect(() => () => current.current.forEach(revokePreview), [])
+
+  // Stable functions for the registry: they read state through setters only.
+  const upload = useCallback(
+    async (files: File[]) => {
+      const client = clientFor(accountId)
+      if (!client || files.length === 0) return
+      const added = files.map((file): Attachment => {
+        const image = file.type.startsWith('image/')
+        return { id: ++nextId, name: file.name, image, preview: image ? URL.createObjectURL(file) : undefined }
+      })
+      setAttachments((list) => [...list, ...added])
+      await Promise.all(
+        added.map(async (a, i) => {
+          try {
+            const result = await client.uploadFile(files[i])
+            setAttachments((list) => list.map((x) => (x.id === a.id ? { ...x, upload: result } : x)))
+          } catch (err) {
+            revokePreview(a)
+            setAttachments((list) => list.filter((x) => x.id !== a.id))
+            toast.error(`Upload of ${a.name} failed`, { description: err instanceof Error ? err.message : String(err) })
+          }
+        }),
+      )
+    },
+    [accountId],
+  )
+
+  const addQuote = useCallback((quote: Quote) => {
+    const id = ++nextId
+    focusNext.current = id
+    setReplies((list) => [...list, { id, quote, text: '' }])
+  }, [])
+
   const { columnKey } = props
   useEffect(() => {
     if (!columnKey) return
-    return registerComposer(columnKey, (text) =>
-      setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
-    )
-  }, [columnKey])
+    return registerComposer(columnKey, {
+      insert: (text) => setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
+      quote: addQuote,
+      attach: (files) => void upload(files),
+    })
+  }, [columnKey, addQuote, upload])
 
   // The draft saves when typing pauses, and when the composer goes away
   // (a view switch) with a save still waiting. Only finished uploads save.
-  const unsaved = useRef<{ content: string; attachments: DraftAttachment[] } | null>(null)
+  const unsaved = useRef<{ content: string; attachments: DraftAttachment[]; replies: DraftReply[] } | null>(null)
   useEffect(() => {
     if (!draftKey) return
-    const draft = { content, attachments: uploaded }
-    unsaved.current = draft
+    const next = { content, attachments: uploaded, replies: savedReplies }
+    unsaved.current = next
     const timer = setTimeout(() => {
-      updateDraft(accountId, draftKey, draft)
+      updateDraft(accountId, draftKey, next)
       unsaved.current = null
     }, DRAFT_SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [accountId, draftKey, content, uploaded])
+  }, [accountId, draftKey, content, uploaded, savedReplies])
   useEffect(() => {
     if (!draftKey) return
     const pending = unsaved
@@ -115,74 +196,25 @@ export function Composer(props: {
     }
   }, [accountId, draftKey])
 
-  // Local previews of pasted images go away with the composer.
-  const current = useRef(attachments)
-  current.current = attachments
-  useEffect(() => () => current.current.forEach(revokePreview), [])
-
   const { autoFocus } = props
   useEffect(() => {
-    const el = textRef.current
-    if (!autoFocus || !el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    if (autoFocus) focusField(MAIN, 'end')
   }, [autoFocus])
-
-  // Grow with the content, up to a limit.
-  useEffect(() => {
-    const el = textRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
-  }, [content])
-
-  /** Replaces `start..end` of the content with `text` and moves the caret after it. */
-  function replaceRange(start: number, end: number, text: string) {
-    setContent((c) => c.slice(0, start) + text + c.slice(end))
-    requestAnimationFrame(() => {
-      const el = textRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(start + text.length, start + text.length)
-    })
-  }
-
-  function accept(s: Suggestion) {
-    if (!ac.trigger) return
-    const caret = textRef.current?.selectionStart ?? content.length
-    replaceRange(ac.trigger.start, caret, s.insert)
-    ac.dismiss()
-  }
-
-  async function upload(files: File[]) {
-    const client = clientFor(accountId)
-    if (!client || files.length === 0) return
-    ac.dismiss()
-    const added = files.map((file): Attachment => {
-      const image = file.type.startsWith('image/')
-      return { id: ++nextAttachmentId, name: file.name, image, preview: image ? URL.createObjectURL(file) : undefined }
-    })
-    setAttachments((list) => [...list, ...added])
-    await Promise.all(
-      added.map(async (a, i) => {
-        try {
-          const upload = await client.uploadFile(files[i])
-          setAttachments((list) => list.map((x) => (x.id === a.id ? { ...x, upload } : x)))
-        } catch (err) {
-          removeAttachment(a)
-          toast.error(`Upload of ${a.name} failed`, { description: err instanceof Error ? err.message : String(err) })
-        }
-      }),
-    )
-  }
 
   function removeAttachment(a: Attachment) {
     revokePreview(a)
     setAttachments((list) => list.filter((x) => x.id !== a.id))
   }
 
+  /** Removes a quote and its reply. The caret goes to the next field. */
+  function removeReply(id: number) {
+    const next = order[order.indexOf(id) + 1] ?? MAIN
+    setReplies((list) => list.filter((r) => r.id !== id))
+    requestAnimationFrame(() => focusField(next, 'start'))
+  }
+
   async function send() {
-    const text = [content.trim(), ...uploaded.map(attachmentLink)].filter(Boolean).join('\n')
+    const text = messageText(replies, content, uploaded)
     if (!text || uploading) return
     if (props.keepOnSend) {
       try {
@@ -193,20 +225,256 @@ export function Composer(props: {
       return
     }
     // The message shows at once as a local echo, so the composer clears at
-    // once too; a failed send puts the text back.
+    // once too; a failed send puts its parts back.
     const typed = content.trim()
-    const sent = attachments
+    const sentAttachments = attachments
+    const sentReplies = replies
     setContent('')
     setAttachments([])
+    setReplies([])
     props.onInput?.('')
+    requestAnimationFrame(() => focusField(MAIN, 'end'))
     try {
       await props.onSend(text)
-      sent.forEach(revokePreview)
+      sentAttachments.forEach(revokePreview)
     } catch (err) {
       setContent((c) => (c && typed ? `${typed}\n${c}` : c || typed))
-      setAttachments((list) => [...sent, ...list])
+      setAttachments((list) => [...sentAttachments, ...list])
+      setReplies((list) => [...sentReplies, ...list])
       toast.error('Message not sent', { description: err instanceof Error ? err.message : String(err) })
     }
+  }
+
+  /** Keys of a field that the suggestion list did not take. */
+  function onFieldKeyDown(id: number, e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget
+    const collapsed = el.selectionStart === el.selectionEnd
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
+    const index = order.indexOf(id)
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void send()
+    } else if (e.key === 'Escape') {
+      if (props.onEscape) {
+        e.preventDefault()
+        props.onEscape()
+      } else {
+        el.blur()
+      }
+    } else if (e.key === 'ArrowUp' && plain && collapsed && !el.value.slice(0, el.selectionStart).includes('\n')) {
+      // The first line: the caret goes to the field above, or edits the last message.
+      if (index > 0) {
+        e.preventDefault()
+        focusField(order[index - 1], 'end')
+      } else if (empty && props.onEditLast?.()) {
+        e.preventDefault()
+      }
+    } else if (e.key === 'ArrowDown' && plain && collapsed && !el.value.slice(el.selectionEnd).includes('\n') && index < order.length - 1) {
+      e.preventDefault()
+      focusField(order[index + 1], 'start')
+    } else if (e.key === 'Backspace' && id !== MAIN && el.value === '') {
+      // Backspace in an empty reply field removes its quote.
+      e.preventDefault()
+      removeReply(id)
+    }
+  }
+
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...e.clipboardData.files]
+    if (files.length === 0) return
+    e.preventDefault()
+    void upload(files)
+  }
+
+  function onChange(text: string) {
+    props.onInput?.(text)
+  }
+
+  return (
+    <div className={cn('relative shrink-0 px-3 pb-3', props.className)}>
+      <div
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          setDragOver(false)
+          if (!e.dataTransfer.files.length) return
+          // The column also takes drops: the prevented default tells it that this composer took the files.
+          e.preventDefault()
+          void upload([...e.dataTransfer.files])
+        }}
+        // Each quote and its reply is a card of its own, above the card of the main field.
+        className="group/composer space-y-1.5"
+      >
+        {replies.map((r) => (
+          <div key={r.id} className={cn(CARD, 'pt-2')}>
+            <QuoteCard quote={r.quote} onRemove={() => removeReply(r.id)} />
+            <ComposerField
+              accountId={accountId}
+              inputRef={fieldRef(r.id)}
+              value={r.text}
+              onChange={(text) => {
+                setReplies((list) => list.map((x) => (x.id === r.id ? { ...x, text } : x)))
+                onChange(text)
+              }}
+              onKeyDown={(e) => onFieldKeyDown(r.id, e)}
+              onPaste={onPaste}
+              onFocus={props.onFocus}
+              onBlur={() => props.onInput?.('')}
+              placeholder={`Reply to ${r.quote.sender}`}
+            />
+          </div>
+        ))}
+        <div className={cn(CARD, dragOver && 'border-sky-400/60 bg-sky-400/5')}>
+          {props.topicInput && (
+            <input
+              ref={props.topicInput.ref}
+              value={props.topicInput.value}
+              onChange={(e) => props.topicInput!.onChange(e.target.value)}
+              onFocus={props.onFocus}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  focusField(order[0], 'end')
+                }
+              }}
+              placeholder="Topic"
+              spellCheck={false}
+              className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
+            />
+          )}
+          <div className="flex items-end">
+            <ComposerField
+              accountId={accountId}
+              inputRef={mainRef}
+              mainField
+              value={content}
+              onChange={(text) => {
+                setContent(text)
+                onChange(text)
+              }}
+              onKeyDown={(e) => onFieldKeyDown(MAIN, e)}
+              onPaste={onPaste}
+              onFocus={props.onFocus}
+              onBlur={() => props.onInput?.('')}
+              placeholder={replies.length > 0 ? 'Add more' : props.placeholder}
+            />
+            <button
+              type="button"
+              aria-label="Attach files"
+              title="Attach files"
+              onClick={() => fileRef.current?.click()}
+              className={cn(
+                'm-1 rounded-md p-1.5 text-muted-foreground transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground',
+                !mobile && 'opacity-0',
+              )}
+            >
+              <Paperclip className="size-3.5" />
+            </button>
+            {mobile && (
+              <button
+                type="button"
+                aria-label="Send"
+                // Keep the keyboard open: the press must not take focus from the text field.
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => void send()}
+                disabled={empty || uploading}
+                className="m-1 ml-0 rounded-full bg-foreground p-1.5 text-background transition-opacity disabled:opacity-30"
+              >
+                <ArrowUp className="size-4" />
+              </button>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                void upload([...(e.target.files ?? [])])
+                e.target.value = ''
+              }}
+            />
+          </div>
+          {attachments.length > 0 && <AttachmentTray accountId={accountId} attachments={attachments} onRemove={removeAttachment} />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** One card of the composer: a quote with its reply, or the main field. */
+const CARD = 'rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50'
+
+/** A quoted message above its reply field. */
+function QuoteCard(props: { quote: Quote; onRemove: () => void }) {
+  return (
+    <div className="group/quote relative mx-3 mb-0.5 border-l-2 border-foreground/20 pr-6 pl-2.5">
+      <div className="text-[0.6875rem] font-medium text-muted-foreground">{props.quote.sender}</div>
+      <div className="line-clamp-3 text-[0.75rem] whitespace-pre-line text-muted-foreground/80">{props.quote.excerpt}</div>
+      <button
+        type="button"
+        aria-label={`Remove quote of ${props.quote.sender}`}
+        // Keep focus in the text field.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={props.onRemove}
+        className="absolute top-0 right-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/quote:opacity-100 hover:text-foreground focus-visible:opacity-100 max-md:opacity-100"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  )
+}
+
+/**
+ * One text field of the composer, with its own suggestion list. Keys that the
+ * suggestion list does not take go to `onKeyDown`.
+ */
+function ComposerField(props: {
+  accountId: string
+  inputRef: (el: HTMLTextAreaElement | null) => void
+  /** The main field: other code finds it by its `data-composer` attribute. */
+  mainField?: boolean
+  value: string
+  onChange: (value: string) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  onPaste: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void
+  onFocus?: () => void
+  onBlur?: () => void
+  placeholder: string
+}) {
+  const { inputRef } = props
+  const own = useRef<HTMLTextAreaElement | null>(null)
+  const ac = useAutocomplete(props.accountId)
+  const setRefs = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      own.current = el
+      inputRef(el)
+    },
+    [inputRef],
+  )
+
+  // Grow with the content, up to a limit.
+  useEffect(() => {
+    const el = own.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
+  }, [props.value])
+
+  function accept(s: Suggestion) {
+    const el = own.current
+    if (!ac.trigger || !el) return
+    const start = ac.trigger.start
+    const caret = el.selectionStart
+    props.onChange(props.value.slice(0, start) + s.insert + props.value.slice(caret))
+    ac.dismiss()
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + s.insert.length, start + s.insert.length)
+    })
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -227,128 +495,35 @@ export function Composer(props: {
         return
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault()
-      void send()
-    } else if (e.key === 'Escape') {
-      if (props.onEscape) {
-        e.preventDefault()
-        props.onEscape()
-      } else {
-        e.currentTarget.blur()
-      }
-    } else if (e.key === 'ArrowUp' && !content && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && props.onEditLast?.()) {
-      e.preventDefault()
-    }
+    props.onKeyDown(e)
   }
 
   return (
-    <div className={cn('relative shrink-0 px-3 pb-3', props.className)}>
-      <div className="relative">
-      {ac.items.length > 0 && (
-        <SuggestionList items={ac.items} index={ac.index} onPick={accept} onHover={ac.setIndex} />
-      )}
-      <div
-        onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes('Files')) return
-          e.preventDefault()
-          setDragOver(true)
+    <div className="relative min-w-0 flex-1">
+      {ac.items.length > 0 && <SuggestionList items={ac.items} index={ac.index} onPick={accept} onHover={ac.setIndex} />}
+      <textarea
+        ref={setRefs}
+        data-composer={props.mainField ? '' : undefined}
+        rows={1}
+        value={props.value}
+        onChange={(e) => {
+          props.onChange(e.target.value)
+          ac.update(e.target.value, e.target.selectionStart)
         }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          setDragOver(false)
-          if (!e.dataTransfer.files.length) return
-          e.preventDefault()
-          void upload([...e.dataTransfer.files])
+        onSelect={(e) => ac.update(e.currentTarget.value, e.currentTarget.selectionStart)}
+        onBlur={() => {
+          setTimeout(ac.dismiss, 100)
+          props.onBlur?.()
         }}
-        className={cn(
-          'group/composer rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50',
-          dragOver && 'border-sky-400/60 bg-sky-400/5',
-        )}
-      >
-        {props.topicInput && (
-          <input
-            ref={props.topicInput.ref}
-            value={props.topicInput.value}
-            onChange={(e) => props.topicInput!.onChange(e.target.value)}
-            onFocus={props.onFocus}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                textRef.current?.focus()
-              }
-            }}
-            placeholder="Topic"
-            spellCheck={false}
-            className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
-          />
-        )}
-        <div className="flex items-end">
-          <textarea
-            ref={setRefs}
-            data-composer
-            rows={1}
-            value={content}
-            onChange={(e) => {
-              setContent(e.target.value)
-              ac.update(e.target.value, e.target.selectionStart)
-              props.onInput?.(e.target.value)
-            }}
-            onSelect={(e) => ac.update(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onBlur={() => {
-              setTimeout(ac.dismiss, 100)
-              props.onInput?.('')
-            }}
-            onFocus={props.onFocus}
-            onKeyDown={onKeyDown}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files]
-              if (files.length === 0) return
-              e.preventDefault()
-              void upload(files)
-            }}
-            placeholder={props.placeholder}
-            className="block max-h-[220px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[0.8125rem] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
-          />
-          <button
-            type="button"
-            aria-label="Attach files"
-            title="Attach files"
-            onClick={() => fileRef.current?.click()}
-            className={cn(
-              'm-1 rounded-md p-1.5 text-muted-foreground transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground',
-              !mobile && 'opacity-0',
-            )}
-          >
-            <Paperclip className="size-3.5" />
-          </button>
-          {mobile && (
-            <button
-              type="button"
-              aria-label="Send"
-              // Keep the keyboard open: the press must not take focus from the text field.
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => void send()}
-              disabled={(!content.trim() && attachments.length === 0) || uploading}
-              className="m-1 ml-0 rounded-full bg-foreground p-1.5 text-background transition-opacity disabled:opacity-30"
-            >
-              <ArrowUp className="size-4" />
-            </button>
-          )}
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              void upload([...(e.target.files ?? [])])
-              e.target.value = ''
-            }}
-          />
-        </div>
-        {attachments.length > 0 && <AttachmentTray accountId={accountId} attachments={attachments} onRemove={removeAttachment} />}
-      </div>
-      </div>
+        onFocus={props.onFocus}
+        onKeyDown={onKeyDown}
+        onPaste={(e) => {
+          ac.dismiss()
+          props.onPaste(e)
+        }}
+        placeholder={props.placeholder}
+        className="block max-h-[220px] w-full resize-none bg-transparent px-3 py-2 text-[0.8125rem] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
+      />
     </div>
   )
 }

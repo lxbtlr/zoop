@@ -153,8 +153,17 @@ export type MessageDensity = 'default' | 'compact' | 'bubbles'
 /** A file uploaded for an unsent message. Its link goes into the message when it sends. */
 export type DraftAttachment = { url: string; filename: string }
 
-/** An unsent message. `topic` belongs to a draft of a new topic. */
-export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[] }
+/** A quoted message in a composer. `markdown` is the quote as it goes into the message. */
+export type Quote = { messageId: number; sender: string; excerpt: string; markdown: string }
+
+/** A quote and the reply written under it. */
+export type DraftReply = { quote: Quote; text: string }
+
+/**
+ * An unsent message. `topic` belongs to a draft of a new topic. The message
+ * sends as the replies, in order, then `content`, then the attachments.
+ */
+export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[]; replies?: DraftReply[] }
 
 export type OrgSettings = {
   topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'

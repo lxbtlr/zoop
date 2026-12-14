@@ -29,7 +29,7 @@ import { toast } from 'sonner'
 import { ui } from '@/components/dialogs/ui'
 import { openPanel } from '@/components/panels/panel-store'
 import { focusColumnComposer } from '@/lib/column-focus'
-import { insertIntoComposer } from '@/lib/composer-registry'
+import { insertIntoComposer, quoteIntoComposer } from '@/lib/composer-registry'
 import {
   clientFor,
   focusColumn,
@@ -51,7 +51,7 @@ import {
   markUnreadFrom,
   messageLink,
   moveTopic,
-  quoteMarkdown,
+  quoteOf,
   renameTopic,
   setTopicVisibility,
   toggleReaction,
@@ -68,6 +68,22 @@ const session = (accountId: string) => useApp.getState().sessions[accountId]
 async function copy(text: string, what: string) {
   await navigator.clipboard.writeText(text)
   toast.success(`Copied ${what}`)
+}
+
+/**
+ * Quotes a message, or `part` of its text, in the composer of its
+ * conversation, with a reply field under the quote.
+ */
+export async function quoteAndReply(t: TargetOf<'message'>, part?: string): Promise<void> {
+  const key = columnKeyOf(t.accountId, t)
+  const quote = await quoteOf(t.accountId, t.message, part)
+  revealColumn(t.accountId, key)
+  // The column can be collapsed or new; its composer exists after a render.
+  // The composer then puts the caret in the reply field of the quote.
+  requestAnimationFrame(() => {
+    focusColumnComposer(key)
+    quoteIntoComposer(key, quote)
+  })
 }
 
 /** Runs an action and reports a failure as a toast. */
@@ -123,14 +139,7 @@ const messageActions = [
     label: 'Quote and reply',
     icon: Quote,
     run: async (t) => {
-      const key = columnKeyOf(t.accountId, t)
-      const text = await quoteMarkdown(t.accountId, t.message)
-      revealColumn(t.accountId, key)
-      // The column can be collapsed or new; its composer exists after a render.
-      requestAnimationFrame(() => {
-        insertIntoComposer(key, text)
-        focusColumnComposer(key)
-      })
+      await quoteAndReply(t)
     },
   }),
   defineAction({

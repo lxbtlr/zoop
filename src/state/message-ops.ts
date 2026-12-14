@@ -3,7 +3,7 @@ import { clientFor } from './actions'
 import type { EmojiEntry } from './emoji'
 import { optimistic, readFlagEvent } from './optimistic'
 import { dmParticipants, narrowKey, topicKey, type NarrowSpec } from './narrow'
-import { setApp, streamView, useApp, type ColumnPrefs } from './store'
+import { setApp, streamView, useApp, type ColumnPrefs, type Quote } from './store'
 
 /** Zulip marks resolved topics with this prefix. */
 export const RESOLVED_PREFIX = '✔ '
@@ -90,14 +90,22 @@ export async function markUnreadFrom(accountId: string, spec: NarrowSpec, m: Mes
   )
 }
 
-/** Markdown that quotes a message, in Zulip's quote-and-reply format. */
-export async function quoteMarkdown(accountId: string, m: Message): Promise<string> {
-  const raw = await getRawContent(accountId, m.id)
+/**
+ * A quote of a message, or of `part` of its text. Its markdown is in Zulip's
+ * quote-and-reply format.
+ */
+export async function quoteOf(accountId: string, m: Message, part?: string): Promise<Quote> {
+  const raw = part ?? (await getRawContent(accountId, m.id))
   const link = messageLink(accountId, m)
   // A fence longer than any backtick run inside the message.
   const longest = Math.max(2, ...[...raw.matchAll(/`+/g)].map((x) => x[0].length))
   const fence = '`'.repeat(longest + 1)
-  return `@_**${m.sender_full_name}|${m.sender_id}** [said](${link}):\n${fence}quote\n${raw}\n${fence}\n`
+  return {
+    messageId: m.id,
+    sender: m.sender_full_name,
+    excerpt: raw,
+    markdown: `@_**${m.sender_full_name}|${m.sender_id}** [said](${link}):\n${fence}quote\n${raw}\n${fence}`,
+  }
 }
 
 // --- Links -----------------------------------------------------------------------

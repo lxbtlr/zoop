@@ -45,6 +45,10 @@ export const platform: Platform = {
     void getCurrentWindow()
       .setBadgeCount(count > 0 ? count : undefined)
       .catch(() => {}),
+  setWindowTheme: (theme) =>
+    void getCurrentWindow()
+      .setTheme(theme)
+      .catch(() => {}),
   openUrl: (url) => void openUrl(url),
   // The webview cancels downloads, so the bytes go to a Rust command.
   saveFile: async (url, name) => {

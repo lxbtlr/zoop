@@ -317,10 +317,10 @@ function ConversationHeader(props: { accountId: string; message: Message; onOpen
 /**
  * A color for a person's name, the same each time: hues spread by the
  * golden angle, so that near user ids differ, at one lightness that reads
- * on the dark background.
+ * on the theme's background (--name-lightness).
  */
 function nameColor(userId: number): string {
-  return `oklch(0.8 0.11 ${(userId * 137.508) % 360})`
+  return `oklch(var(--name-lightness) 0.11 ${(userId * 137.508) % 360})`
 }
 
 /**
@@ -456,7 +456,8 @@ const MessageRow = memo(function MessageRow(props: {
           <div
             className={cn(
               'max-w-full min-w-0 rounded-2xl px-3 py-1.5',
-              own ? 'bubble-own' : 'bg-foreground/[0.07]',
+              // The own bubble is dark blue in both themes, so its content takes the dark colors.
+              own ? 'bubble-own dark' : 'bg-foreground/[0.07]',
               // A run of a sender's messages: the corners between them, on the sender's side, are square, as in iMessage.
               grouped && (own ? 'rounded-tr-md' : 'rounded-tl-md'),
               continued && (own ? 'rounded-br-md' : 'rounded-bl-md'),
@@ -489,7 +490,7 @@ const MessageRow = memo(function MessageRow(props: {
       // In the compact layout a message under its sender's name has no time beside it: the tooltip shows it.
       title={m.local_echo ? 'Sending…' : compact && grouped ? formatTime(m.timestamp) : undefined}
       className={cn(
-        'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
+        'group/msg relative flex gap-2.5 px-4 hover:bg-foreground/[0.025] max-md:px-1.5',
         props.arriving && 'message-in',
         // Compact: tight lines inside a sender's group, more space before the next sender.
         compact ? (grouped ? 'py-px' : 'pt-2.5 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
@@ -577,8 +578,8 @@ function Reactions(props: { accountId: string; message: Message; realmUrl: strin
               )
             }
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2 text-[0.75rem] tabular-nums transition-colors hover:border-white/25',
-              mine ? 'border-sky-400/50 bg-sky-400/10 text-sky-200' : 'bg-white/[0.03] text-muted-foreground',
+              'flex h-6 items-center gap-1 rounded-full border px-2 text-[0.75rem] tabular-nums transition-colors hover:border-foreground/25',
+              mine ? 'border-sky-400/50 bg-sky-400/10 text-info' : 'bg-foreground/[0.03] text-muted-foreground',
             )}
           >
             {custom ? (

@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
 import { useTextScale } from '@/lib/text-scale'
+import { useResolvedTheme, useTheme } from '@/lib/theme'
 import { useTypeToFocus } from '@/hooks/useTypeToFocus'
 import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
@@ -35,6 +36,8 @@ export default function App() {
   }, [signedIn])
   useKeybinds()
   useTextScale()
+  useTheme()
+  const theme = useResolvedTheme()
   useTypeToFocus()
 
   return (
@@ -61,7 +64,7 @@ export default function App() {
       <DialogHost />
       <PanelHost />
       <ImageViewer />
-      <Toaster theme="dark" position="bottom-right" />
+      <Toaster theme={theme} position="bottom-right" />
     </TooltipProvider>
   )
 }

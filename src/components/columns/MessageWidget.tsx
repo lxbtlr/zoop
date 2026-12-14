@@ -143,7 +143,7 @@ function EditableTitle(props: { value: string; empty: string; editable: boolean;
           if (e.key === 'Enter') save()
           else if (e.key === 'Escape') setDraft(null)
         }}
-        className="w-full rounded-md border bg-transparent px-1.5 py-0.5 text-[0.8125rem] font-medium outline-none focus:border-white/20"
+        className="w-full rounded-md border bg-transparent px-1.5 py-0.5 text-[0.8125rem] font-medium outline-none focus:border-foreground/20"
       />
     )
   }
@@ -193,7 +193,7 @@ function AddRow(props: {
   }
 
   return (
-    <div className="mt-2 flex items-center gap-2 border-t border-white/5 pt-2">
+    <div className="mt-2 flex items-center gap-2 border-t border-foreground/5 pt-2">
       <Plus className="size-3 shrink-0 text-muted-foreground" />
       <input
         value={text}
@@ -211,7 +211,7 @@ function AddRow(props: {
           className="min-w-0 flex-1 bg-transparent text-[0.75rem] text-muted-foreground outline-none placeholder:text-muted-foreground/60"
         />
       )}
-      {duplicate && <span className="shrink-0 text-[0.6875rem] text-amber-200/80">Already there</span>}
+      {duplicate && <span className="shrink-0 text-[0.6875rem] text-attention/80">Already there</span>}
     </div>
   )
 }

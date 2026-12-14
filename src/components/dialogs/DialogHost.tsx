@@ -70,7 +70,7 @@ function PromptDialog({ request }: { request: Extract<DialogRequest, { type: 'pr
   }, [request])
 
   const submit = () => !loading && settleDialog(value)
-  const fieldClass = 'w-full rounded-lg border bg-input/30 px-3 py-2 text-[0.8125rem] outline-none focus:border-white/20 select-text'
+  const fieldClass = 'w-full rounded-lg border bg-input/30 px-3 py-2 text-[0.8125rem] outline-none focus:border-foreground/20 select-text'
 
   return (
     <DialogContent className={request.multiline ? 'sm:max-w-xl' : 'sm:max-w-md'}>

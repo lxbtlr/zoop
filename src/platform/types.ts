@@ -30,6 +30,11 @@ export type Platform = {
   }
   /** The unread count on the dock icon or the browser tab. Zero clears it. */
   setBadge: (count: number) => void
+  /**
+   * Sets the window's light or dark appearance (title bar and window
+   * controls). Null: the same as the operating system.
+   */
+  setWindowTheme: (theme: 'light' | 'dark' | null) => void
   /** Opens a URL in the user's browser. */
   openUrl: (url: string) => void
   /**

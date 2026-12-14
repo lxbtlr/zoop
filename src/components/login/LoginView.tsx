@@ -155,7 +155,7 @@ function CredentialsStep({ server, onBack }: { server: Server; onBack: () => voi
       </div>
 
       {server.url.startsWith('http://') && (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-200">
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-attention">
           This server does not use HTTPS. Your credentials go over the network without encryption.
         </p>
       )}

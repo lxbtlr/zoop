@@ -73,7 +73,7 @@ export function ChannelBrowser({ accountId, filter }: { accountId: string; filte
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter channels"
             spellCheck={false}
-            className="h-7 w-48 rounded-md border bg-input/30 pr-2 pl-7 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-white/20"
+            className="h-7 w-48 rounded-md border bg-input/30 pr-2 pl-7 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-foreground/20"
           />
         </div>
         <SelectMenu<Sort>

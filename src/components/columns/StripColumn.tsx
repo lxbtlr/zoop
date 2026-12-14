@@ -86,12 +86,12 @@ function CollapsedTab(props: Props & { dragProps: DragProps }) {
       {...props.dragProps}
       onClick={() => setCollapsed(account.id, entry.key, false)}
       title={`Expand ${entry.title || 'general chat'}`}
-      className="flex h-full flex-col items-center gap-2 border-r py-3 text-muted-foreground hover:bg-white/[0.03] hover:text-foreground"
+      className="flex h-full flex-col items-center gap-2 border-r py-3 text-muted-foreground hover:bg-foreground/[0.03] hover:text-foreground"
       style={{ width: TAB_WIDTH }}
     >
       {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
       {entry.unread > 0 && (
-        <span className="rounded-full bg-sky-500/15 px-1 text-[0.625rem] font-medium text-sky-300 tabular-nums">
+        <span className="rounded-full bg-sky-500/15 px-1 text-[0.625rem] font-medium text-info tabular-nums">
           {entry.unread}
         </span>
       )}
@@ -204,7 +204,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         style={{ backgroundColor: props.color ?? 'var(--ring)' }}
       />
       {fileDrop.over && (
-        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-sky-400/60 bg-sky-400/10 text-[0.8125rem] font-medium text-sky-100">
+        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-sky-400/60 bg-sky-400/10 text-[0.8125rem] font-medium text-info">
           Drop to attach
         </div>
       )}
@@ -243,7 +243,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           )}
         </span>
         {entry.unread > 0 && (
-          <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-sky-300 tabular-nums">
+          <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-info tabular-nums">
             {entry.unread}
           </span>
         )}

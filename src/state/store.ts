@@ -150,6 +150,9 @@ export type Session = {
 
 export type MessageDensity = 'default' | 'compact' | 'bubbles'
 
+/** Light or dark colors. System: the same as the operating system. */
+export type ThemeSetting = 'system' | 'light' | 'dark'
+
 /** A file uploaded for an unsent message. Its link goes into the message when it sends. */
 export type DraftAttachment = { url: string; filename: string }
 
@@ -194,6 +197,8 @@ export type AppState = {
    * messages. Bubbles: chat bubbles, the user's own on the right.
    */
   messageDensity: MessageDensity
+  /** Light or dark colors (see theme.ts). */
+  theme: ThemeSetting
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -287,6 +292,7 @@ export const useApp = create<AppState>()(
     drafts: {},
     textScale: 1,
     messageDensity: 'default',
+    theme: 'system',
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

@@ -139,7 +139,7 @@ function RecipientPicker({ account }: { account: Account }) {
         }}
         placeholder="To: search people"
         spellCheck={false}
-        className="mx-3 mt-3 rounded-lg border bg-input/30 px-3 py-2 outline-none focus:border-white/20"
+        className="mx-3 mt-3 rounded-lg border bg-input/30 px-3 py-2 outline-none focus:border-foreground/20"
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {matches.map((u, i) => (

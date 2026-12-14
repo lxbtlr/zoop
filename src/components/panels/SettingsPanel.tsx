@@ -10,7 +10,7 @@ import { TEXT_SCALES } from '@/lib/text-scale'
 import { cn } from '@/lib/utils'
 import { clientFor, setLayout, signOut } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
-import { setApp, useActiveAccount, useApp } from '@/state/store'
+import { setApp, useActiveAccount, useApp, type ThemeSetting } from '@/state/store'
 import { platform } from '@/platform'
 import type { NotificationState } from '@/platform/types'
 import type { NotificationSettings } from '@/zulip/types'
@@ -161,14 +161,38 @@ function PermissionRow() {
 
 // --- Appearance --------------------------------------------------------------------
 
+const THEMES: [ThemeSetting, string][] = [
+  ['system', 'System'],
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+]
+
 function AppearanceSettings() {
   const layout = useApp((s) => s.layout)
   const textScale = useApp((s) => s.textScale)
+  const theme = useApp((s) => s.theme)
   const density = useApp((s) => s.messageDensity)
   const left = useApp((s) => s.leftSidebarOpen)
   const right = useApp((s) => s.rightSidebarOpen)
   return (
     <>
+      <PanelSection title="Theme" description="Light or dark colors, on this device. System follows the operating system.">
+        <div className="flex items-center gap-1 p-2">
+          {THEMES.map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setApp((s) => void (s.theme = value))}
+              aria-pressed={theme === value}
+              className={cn(
+                'flex h-8 flex-1 items-center justify-center rounded-md text-[0.75rem] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground',
+                theme === value && 'bg-foreground/10 font-medium text-foreground',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </PanelSection>
       <PanelSection title="Text size" description="The size of text and spacing everywhere in Zoop, on this device.">
         <div className="flex items-center gap-1 p-2">
           {TEXT_SCALES.map((scale) => (

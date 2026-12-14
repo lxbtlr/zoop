@@ -412,7 +412,7 @@ export function Composer(props: {
               }}
               placeholder="Topic"
               spellCheck={false}
-              className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
+              className="block w-full border-b border-foreground/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
             />
           )}
           <div className="flex items-end">
@@ -474,7 +474,7 @@ export function Composer(props: {
 }
 
 /** One card of the composer: an addon, or the main field. */
-const CARD = 'rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50'
+const CARD = 'rounded-lg border bg-input/30 transition-colors focus-within:border-foreground/20 focus-within:bg-input/50'
 
 /** A button beside the main field. A hidden one shows when the composer has the pointer or the caret. */
 const TOOL_BUTTON =

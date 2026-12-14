@@ -45,6 +45,16 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     --color-shell: var(--shell);
+    --color-link: var(--link);
+    --color-info: var(--info);
+    --color-attention: var(--attention);
+    --color-attention-strong: var(--attention-strong);
+    --color-unread: var(--unread);
+    --color-unread-hover: var(--unread-hover);
+    --color-unread-hover-inner: var(--unread-hover-inner);
+    --color-code-block: var(--code-block);
+    --color-code-block-foreground: var(--code-block-foreground);
+    --color-code-block-border: var(--code-block-border);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -55,39 +65,60 @@
 }
 
 :root {
-    --shell: oklch(0.96 0 0);
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    /* Window chrome behind the sidebars. */
+    --shell: #ececec;
+    /* Inset main panel. */
+    --background: #ffffff;
+    --foreground: #1c1c1c;
+    --card: #ffffff;
+    --card-foreground: var(--foreground);
+    --popover: #ffffff;
+    --popover-foreground: var(--foreground);
+    --primary: oklch(0.3 0.01 260);
+    --primary-foreground: var(--background);
+    --secondary: #f0f0f0;
+    --secondary-foreground: var(--foreground);
+    --muted: #f0f0f0;
+    --muted-foreground: #525252;
+    --accent: #e6e6e6;
+    --accent-foreground: var(--foreground);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: #e0e0e0;
+    --input: #d4d4d4;
+    --ring: oklch(0.6 0.14 255);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.5rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar: var(--shell);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: oklch(0.55 0.15 255);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-accent: rgb(0 0 0 / 6%);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    /* Links in messages. */
+    --link: oklch(0.5 0.134 242.749);
+    /* Text on a blue tint: mentions, unread counts, drop targets. */
+    --info: oklch(0.5 0.134 242.749);
+    /* Text on an amber tint: mentions of the user, warnings, counts. */
+    --attention: oklch(0.473 0.137 46.201);
+    /* Text that stands out most on an amber tint: unread rows, search matches. */
+    --attention-strong: oklch(0.279 0.077 45.635);
+    /* Gold tint of sidebar rows with unread messages, and the tint on hover,
+       for a row and for a row inside a tinted block. */
+    --unread: color-mix(in oklab, oklch(0.72 0.15 75) 26%, transparent);
+    --unread-hover: color-mix(in oklab, oklch(0.72 0.15 75) 34%, transparent);
+    --unread-hover-inner: color-mix(in oklab, oklch(0.72 0.15 75) 12%, transparent);
+    /* Lightness of the colors of people's names (see nameColor). */
+    --name-lightness: 0.5;
+    /* Code blocks are dark in both themes, to match their syntax colors. */
+    --code-block: #161616;
+    --code-block-foreground: #e9e9e9;
+    --code-block-border: #282828;
 }
 
 .dark {
@@ -125,6 +156,15 @@
     --sidebar-accent-foreground: var(--foreground);
     --sidebar-border: var(--border);
     --sidebar-ring: var(--ring);
+    --link: oklch(0.746 0.16 232.661);
+    --info: oklch(0.828 0.111 230.318);
+    --attention: oklch(0.924 0.12 95.746);
+    --attention-strong: oklch(0.987 0.022 95.277);
+    --unread: color-mix(in oklab, oklch(0.828 0.189 84.429) 10%, transparent);
+    --unread-hover: color-mix(in oklab, oklch(0.828 0.189 84.429) 15%, transparent);
+    --unread-hover-inner: color-mix(in oklab, oklch(0.828 0.189 84.429) 5%, transparent);
+    --name-lightness: 0.8;
+    --code-block: #0e0e0e;
 }
 
 @layer base {
@@ -154,7 +194,7 @@
     scrollbar-color: transparent transparent;
   }
   *:hover {
-    scrollbar-color: oklch(1 0 0 / 14%) transparent;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 14%, transparent) transparent;
   }
 }
 
@@ -163,15 +203,15 @@
   @apply select-text cursor-auto leading-relaxed break-words text-[0.8125rem];
   & p { @apply my-0; }
   & p + p, & p + ul, & p + ol, & ul + p, & ol + p, & pre + p, & p + pre, & blockquote + p, & p + blockquote { @apply mt-2; }
-  & a { @apply text-sky-400 hover:underline cursor-pointer; }
+  & a { @apply text-link hover:underline cursor-pointer; }
   & ul { @apply list-disc pl-5; }
   & ol { @apply list-decimal pl-5; }
-  & code { @apply rounded bg-white/7 px-1 py-px font-mono text-[0.75rem]; }
-  & pre { @apply my-1 overflow-x-auto rounded-md border bg-black/25 p-2 font-mono text-[0.75rem] leading-snug; }
-  & pre code { @apply bg-transparent p-0; }
-  & blockquote { @apply border-l-2 border-white/15 pl-3 text-muted-foreground; }
-  & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-sky-300; }
-  & .user-mention.user-mention-me, & .user-mention[data-user-id="*"] { @apply bg-amber-400/15 text-amber-200; }
+  & code { @apply rounded bg-foreground/7 px-1 py-px font-mono text-[0.75rem]; }
+  & pre { @apply my-1 overflow-x-auto rounded-md border border-code-block-border bg-code-block p-2 text-code-block-foreground font-mono text-[0.65rem] leading-snug; }
+  & pre code { @apply bg-transparent p-0; font-size: inherit; }
+  & blockquote { @apply border-l-2 border-foreground/15 pl-3 text-muted-foreground; }
+  & .user-mention, & .user-group-mention, & .topic-mention { @apply rounded bg-sky-400/12 px-1 text-info; }
+  & .user-mention.user-mention-me, & .user-mention[data-user-id="*"] { @apply bg-amber-400/15 text-attention; }
   /* A click on a person's mention opens their profile. */
   & .user-mention[data-user-id]:not([data-user-id="*"]) { cursor: pointer; }
   /* Custom emoji are images: a square box centered on the text. */
@@ -193,7 +233,43 @@
   & hr { @apply my-2 border-border; }
   & .katex-display { @apply overflow-x-auto; }
   /* Search matches, from the server's match_content. */
-  & .highlight { @apply rounded-sm bg-amber-400/25 text-amber-100; }
+  & .highlight { @apply rounded-sm bg-amber-400/25 text-attention-strong; }
+}
+
+/* Syntax colors for code blocks. The Zulip server highlights code with
+   Pygments: each token is a span with a short class (k = keyword,
+   s = string, c = comment, and so on). Subclasses (kd, s2, c1, ...) start
+   with the class letters of their parent token. */
+.zulip-content .codehilite {
+  & .hll { background: rgb(255 255 255 / 8%); }
+  & .err { color: #f97583; }
+  /* Comments */
+  & :is(.c, .ch, .cm, .c1, .cs) { color: #8b949e; font-style: italic; }
+  & :is(.cp, .cpf) { color: #ff7b72; font-style: normal; }
+  /* Keywords */
+  & :is(.k, .kc, .kd, .kn, .kp, .kr, .ow) { color: #ff7b72; }
+  & .kt { color: #ffa657; }
+  /* Names */
+  & :is(.nf, .fm) { color: #d2a8ff; }
+  & :is(.nc, .nn, .ne) { color: #ffa657; }
+  & :is(.nb, .bp) { color: #79c0ff; }
+  & :is(.nd, .na) { color: #d2a8ff; }
+  & .nt { color: #7ee787; }
+  & :is(.nv, .vc, .vg, .vi, .vm) { color: #ffa657; }
+  & :is(.no, .nl) { color: #79c0ff; }
+  /* Literals */
+  & :is(.s, .sa, .sb, .sc, .dl, .sd, .s2, .sh, .s1, .ss) { color: #a5d6ff; }
+  & :is(.se, .si) { color: #79c0ff; }
+  & .sr { color: #7ee787; }
+  & :is(.m, .mb, .mf, .mh, .mi, .mo, .il) { color: #79c0ff; }
+  /* Operators */
+  & .o { color: #ff7b72; }
+  /* Diffs */
+  & .gd { color: #ffa198; background: rgb(248 81 73 / 12%); }
+  & .gi { color: #7ee787; background: rgb(46 160 67 / 15%); }
+  & .gh, & .gu { color: #79c0ff; font-weight: 600; }
+  & .ge { font-style: italic; }
+  & .gs { font-weight: 600; }
 }
 /* Text and spacing are in rem: the root font size scales the whole
    interface. --text-scale is the user's text size setting (see
@@ -255,6 +331,9 @@ body {
    list, lighter at the top, that each bubble shows the part of where it
    is (MessageList sets --view-h and --bubble-y). */
 .bubble-own {
+  /* MessageList also gives the bubble the dark class; inherited text color
+     comes from the parent, so the bubble sets it from its own tokens. */
+  color: var(--foreground);
   background-color: oklch(0.42 0.11 258);
   background-image: linear-gradient(to bottom, oklch(0.56 0.14 250), oklch(0.36 0.1 264));
   background-size: 100% var(--view-h, 100vh);

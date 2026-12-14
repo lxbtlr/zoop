@@ -505,13 +505,13 @@ function ChannelRow(props: {
 const NO_PREFS = emptyPrefs()
 
 /** A sidebar row with unread messages: a gold tint. The selected row keeps its own color. */
-const UNREAD_ROW = 'bg-amber-400/10 text-amber-50 hover:bg-amber-400/15'
+const UNREAD_ROW = 'bg-unread text-attention-strong hover:bg-unread-hover'
 /** A channel that is not selected and its unread topics: one gold block, as the selected channel has one gray block. */
-const UNREAD_BLOCK = 'bg-amber-400/10'
+const UNREAD_BLOCK = 'bg-unread'
 /** A row inside the gold block. */
-const UNREAD_IN_BLOCK = 'text-amber-50 hover:bg-amber-400/5'
+const UNREAD_IN_BLOCK = 'text-attention-strong hover:bg-unread-hover-inner'
 /** The unread count on a gold row. */
-const UNREAD_COUNT = 'text-amber-200/80'
+const UNREAD_COUNT = 'text-attention/80'
 
 /** Rows of the full topic list that render at a time. */
 const TOPIC_BATCH = 100

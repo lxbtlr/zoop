@@ -6,6 +6,7 @@ import { applyEvent, mergePresence, noteTopicName, pruneTyping, removeEcho, sess
 import { applyLocally, readFlagEvent } from './optimistic'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
 import { loadPersisted, secrets, startPersisting } from './persist'
+import { applyStartRoute, startRouteSync } from '@/lib/route'
 import {
   emptyPrefs,
   emptySession,
@@ -71,9 +72,11 @@ export async function boot(): Promise<void> {
     s.drafts = saved.drafts ?? {}
     s.textScale = saved.textScale ?? 1
     s.messageDensity = saved.messageDensity ?? 'default'
+    applyStartRoute(s)
     s.hydrated = true
   })
   startPersisting()
+  startRouteSync()
 
   await Promise.all(
     useApp.getState().accounts.map(async (account) => {

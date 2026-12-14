@@ -169,6 +169,20 @@ export type UserStatus = {
   reaction_type?: ReactionType
 }
 
+/**
+ * Data attached to a message after it sends. For a widget (`msg_type`
+ * "widget"), the first submessage defines the poll or to-do list and the
+ * later ones are its votes, new options, new tasks and strikes. `content` is JSON.
+ */
+export type Submessage = {
+  /** Negative for an optimistic local copy, before the server's event arrives. */
+  id: number
+  message_id: number
+  sender_id: number
+  msg_type: string
+  content: string
+}
+
 export type Message = {
   id: number
   sender_id: number
@@ -185,6 +199,7 @@ export type Message = {
   display_recipient: string | { id: number; email: string; full_name: string }[]
   flags: string[]
   reactions: Reaction[]
+  submessages?: Submessage[]
   last_edit_timestamp?: number
   /** True for a local echo: sent, but not yet confirmed by the server. */
   local_echo?: boolean

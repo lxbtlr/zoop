@@ -181,6 +181,7 @@ export class ZulipClient {
       'realm',
       'realm_emoji',
       'reaction',
+      'submessage',
       'user_topic',
       'presence',
       'user_status',
@@ -365,6 +366,11 @@ export class ZulipClient {
     if (!pathId) throw new ZulipError(`Not an upload: ${url}`, 'FETCH', 0)
     const res = await this.call<{ url: string }>('GET', `/user_uploads/${pathId}`)
     return this.resolveUrl(res.url)
+  }
+
+  /** Adds data to a widget message: a vote, a new option, a new task, a strike. */
+  sendWidgetEvent(messageId: number, data: object): Promise<unknown> {
+    return this.call('POST', '/submessage', { message_id: messageId, msg_type: 'widget', content: JSON.stringify(data) })
   }
 
   addReaction(messageId: number, emoji: { name: string; code: string; type: ReactionType }): Promise<unknown> {

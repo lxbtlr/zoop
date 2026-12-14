@@ -7,6 +7,7 @@ import type {
   RealmEmoji,
   RegisterResponse,
   Stream,
+  Submessage,
   Subscription,
   User,
   UserGroup,
@@ -369,6 +370,38 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       } else if (e.op === 'remove') {
         m.reactions = m.reactions.filter((x) => !(sameEmoji(x, r) && x.user_id === r.user_id))
       }
+      break
+    }
+
+    case 'submessage': {
+      const m = s.messages[e.message_id as number]
+      if (!m) break
+      const list = (m.submessages ??= [])
+      if (list.some((x) => x.id === e.submessage_id)) break
+      const sub: Submessage = {
+        id: e.submessage_id as number,
+        message_id: m.id,
+        sender_id: e.sender_id as number,
+        msg_type: e.msg_type as string,
+        content: e.content as string,
+      }
+      if (sub.id < 0) {
+        list.push(sub)
+        break
+      }
+      // The server's copy of an optimistic submessage replaces it. Server
+      // submessages keep the server's order, before the optimistic ones.
+      const local = list.findIndex((x) => x.id < 0 && x.sender_id === sub.sender_id && x.content === sub.content)
+      if (local >= 0) list.splice(local, 1)
+      const firstLocal = list.findIndex((x) => x.id < 0)
+      list.splice(firstLocal < 0 ? list.length : firstLocal, 0, sub)
+      break
+    }
+
+    case 'submessage_local_remove': {
+      // Not a server event: the undo of an optimistic submessage whose request failed.
+      const m = s.messages[e.message_id as number]
+      if (m?.submessages) m.submessages = m.submessages.filter((x) => x.id !== e.submessage_id)
       break
     }
 

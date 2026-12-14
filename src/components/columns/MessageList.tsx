@@ -7,9 +7,11 @@ import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
 import { openImageFromClick } from '@/lib/image-viewer'
 import { useMessageEdit } from '@/lib/message-edit'
 import { MessageEditor } from './MessageEditor'
+import { MessageWidget } from './MessageWidget'
 import { openExternalLink } from '@/lib/links'
 import { openZulipTarget } from '@/lib/zulip-links'
 import { cn } from '@/lib/utils'
+import { hasWidget } from '@/lib/widgets'
 import { actionsFor, runAction } from '@/actions/registry'
 import type { Target } from '@/actions/types'
 import { openMenu } from '@/components/ContextMenuHost'
@@ -389,10 +391,13 @@ const MessageRow = memo(function MessageRow(props: {
     // After an edit, the content shows again and its images load again.
   }, [html, accountId, editing])
 
+  const content = <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
   const body = editing ? (
     <MessageEditor accountId={accountId} message={m} />
+  ) : hasWidget(m) ? (
+    <MessageWidget accountId={accountId} message={m} fallback={content} />
   ) : (
-    <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+    content
   )
   const reactions = m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />
   const toolbar = !m.local_echo && !editing && (

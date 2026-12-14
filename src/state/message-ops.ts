@@ -90,6 +90,23 @@ export async function markUnreadFrom(accountId: string, spec: NarrowSpec, m: Mes
   )
 }
 
+let nextLocalSubmessage = -1
+
+/**
+ * Sends an event to the poll or to-do list of a message. It shows at once;
+ * the server's copy replaces it, and a failed request takes it away.
+ */
+export async function sendWidgetEvent(accountId: string, m: Message, data: object): Promise<void> {
+  const id = nextLocalSubmessage--
+  const content = JSON.stringify(data)
+  await optimistic(
+    accountId,
+    { type: 'submessage', message_id: m.id, submessage_id: id, sender_id: selfId(accountId), msg_type: 'widget', content },
+    { type: 'submessage_local_remove', message_id: m.id, submessage_id: id },
+    () => client(accountId).sendWidgetEvent(m.id, data),
+  )
+}
+
 /**
  * A quote of a message, or of `part` of its text. Its markdown is in Zulip's
  * quote-and-reply format.

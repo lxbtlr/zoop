@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ContextMenuHost } from '@/components/ContextMenuHost'
+import { SelectionReply } from '@/components/SelectionReply'
 import { DialogHost } from '@/components/dialogs/DialogHost'
 import { ImageViewer } from '@/components/ImageViewer'
 import { PanelHost } from '@/components/panels/PanelHost'
@@ -56,6 +57,7 @@ export default function App() {
         <AppShell account={account} />
       )}
       <ContextMenuHost />
+      <SelectionReply />
       <DialogHost />
       <PanelHost />
       <ImageViewer />

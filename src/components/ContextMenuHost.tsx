@@ -197,6 +197,8 @@ function sectionTitle(t: Target): string | null {
   switch (t.kind) {
     case 'message':
       return `Message from ${t.message.sender_full_name}`
+    case 'messages':
+      return t.messages.length === 1 ? '1 message' : `${t.messages.length} messages`
     case 'column':
       return t.entry.narrow.kind === 'dm' ? dmTitle(session, t.entry.narrow.userIds) : t.entry.title || 'general chat'
     case 'channel':

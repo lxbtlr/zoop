@@ -285,6 +285,10 @@ export type RegisterResponse = {
   realm_message_content_edit_limit_seconds?: number | null
   /** Seconds after sending that a message stays deletable. Null: no limit. */
   realm_message_content_delete_limit_seconds?: number | null
+  /** Seconds after sending that a message can move to another topic. Null: no limit. Feature level 162. */
+  realm_move_messages_within_stream_limit_seconds?: number | null
+  /** Seconds after sending that a message can move to another channel. Null: no limit. Feature level 162. */
+  realm_move_messages_between_streams_limit_seconds?: number | null
   max_message_id: number
 }
 

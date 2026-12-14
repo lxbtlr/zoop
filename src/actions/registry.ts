@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FolderInput,
   Link,
+  ListChecks,
   MailOpen,
   MessageSquare,
   Pencil,
@@ -50,6 +51,7 @@ import {
   markRead,
   markUnreadFrom,
   messageLink,
+  moveMessages,
   moveTopic,
   quoteOf,
   renameTopic,
@@ -60,6 +62,8 @@ import {
 } from '@/state/message-ops'
 import { convKeyOfMessage, dmKey, dmParticipants, narrowKey, topicKey } from '@/state/narrow'
 import { startEdit } from '@/lib/message-edit'
+import { startSelect, stopSelect } from '@/lib/message-select'
+import { canMoveInChannel, canMoveOutOfChannel, inMoveLimit } from '@/state/permissions'
 import { effectiveLayout, isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
 import { defineAction, type Action, type Target, type TargetKind, type TargetOf } from './types'
 
@@ -182,6 +186,16 @@ const messageActions = [
     run: async (t) => copy(await getRawContent(t.accountId, t.message.id), 'Markdown'),
   }),
   defineAction({
+    id: 'message.select',
+    kind: 'message',
+    label: 'Select messages',
+    icon: ListChecks,
+    menuKey: 's',
+    // A feed column has no composer to show the selection's actions.
+    when: (t) => t.spec.kind !== 'feed',
+    run: (t) => startSelect(t.accountId, narrowKey(t.spec), t.message.id),
+  }),
+  defineAction({
     id: 'message.delete',
     kind: 'message',
     label: 'Delete message',
@@ -196,6 +210,49 @@ const messageActions = [
         destructive: true,
       })
       if (ok) await deleteMessage(t.accountId, t.message.id)
+    },
+  }),
+]
+
+// --- Selected messages -----------------------------------------------------------
+
+/** The channel of the messages, when all are in one channel. */
+function channelOf(t: TargetOf<'messages'>): number | null {
+  const ids = new Set(t.messages.map((m) => (m.type === 'stream' ? m.stream_id : undefined)))
+  const [id] = ids
+  return ids.size === 1 && id !== undefined ? id : null
+}
+
+const selectionMessageActions = [
+  defineAction({
+    id: 'messages.move',
+    kind: 'messages',
+    label: 'Move…',
+    icon: FolderInput,
+    when: (t) => {
+      const s = session(t.accountId)
+      const streamId = channelOf(t)
+      const sub = streamId === null ? undefined : s?.subscriptions[streamId]
+      return !!s && !!sub && (canMoveInChannel(s, sub) || canMoveOutOfChannel(s, sub))
+    },
+    run: async (t) => {
+      const s = session(t.accountId)!
+      const streamId = channelOf(t)!
+      const sub = s.subscriptions[streamId]
+      const others = canMoveOutOfChannel(s, sub) && t.messages.every((m) => inMoveLimit(s, m.timestamp, true))
+      const n = t.messages.length
+      const to = await ui.moveTopic(t.accountId, streamId, t.messages[0].subject, {
+        title: n === 1 ? 'Move message' : `Move ${n} messages`,
+        description: 'The selected messages move. The other messages of the topic stay.',
+        channels: others ? undefined : [streamId],
+      })
+      if (!to || (to.streamId === streamId && t.messages.every((m) => m.subject === to.topic))) return
+      const toChannel = to.streamId !== streamId
+      const old = t.messages.filter((m) => !inMoveLimit(s, m.timestamp, toChannel))
+      if (old.length) throw new Error(`${old.length} of the messages are too old to move.`)
+      const moved = await moveMessages(t.accountId, t.messages, to)
+      stopSelect()
+      toast.success(moved === 1 ? 'Moved 1 message' : `Moved ${moved} messages`)
     },
   }),
 ]
@@ -425,6 +482,7 @@ const ALL: Action[] = [
   ...selectionActions,
   ...linkActions,
   ...messageActions,
+  ...selectionMessageActions,
   ...columnActions,
   ...channelActions,
   ...userActions,

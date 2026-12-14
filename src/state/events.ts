@@ -45,6 +45,8 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
     allowEditing: snap.realm_allow_message_editing ?? true,
     editLimitSeconds: snap.realm_message_content_edit_limit_seconds ?? null,
     deleteLimitSeconds: snap.realm_message_content_delete_limit_seconds ?? null,
+    moveTopicLimitSeconds: snap.realm_move_messages_within_stream_limit_seconds ?? null,
+    moveChannelLimitSeconds: snap.realm_move_messages_between_streams_limit_seconds ?? null,
   }
   s.role = {
     owner: !!snap.is_owner,
@@ -556,6 +558,8 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
         else if (key === 'topics_policy') s.org.topicsPolicy = value as Session['org']['topicsPolicy']
         else if (key === 'message_retention_days') s.org.retentionDays = value as number | null
         else if (key === 'plan_type') s.org.planType = value as number
+        else if (key === 'move_messages_within_stream_limit_seconds') s.realm.moveTopicLimitSeconds = value as number | null
+        else if (key === 'move_messages_between_streams_limit_seconds') s.realm.moveChannelLimitSeconds = value as number | null
       }
       if (typeof data.name === 'string') return { realmName: data.name }
       break

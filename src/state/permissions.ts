@@ -110,6 +110,38 @@ export function canUnsubscribeOthers(s: Session, sub: Stream): boolean {
   return canAdminister(s, sub) || hasChannelPermission(s, sub, 'can_remove_subscribers_group')
 }
 
+// --- Moving messages ----------------------------------------------------------------
+
+/**
+ * True when the user holds an organization setting. An older server that
+ * sends no such setting gets true: the server decides.
+ */
+function holdsOrgSetting(s: Session, name: string): boolean {
+  const value = s.org.groupSettings[name]
+  return value === undefined || groupHasUser(s, value)
+}
+
+/** Moving messages to another topic of the channel. */
+export function canMoveInChannel(s: Session, sub: Stream): boolean {
+  if (sub.is_archived) return false
+  if (s.role.admin) return true
+  return holdsOrgSetting(s, 'can_move_messages_between_topics_group') || hasChannelPermission(s, sub, 'can_move_messages_within_channel_group')
+}
+
+/** Moving messages out of the channel. */
+export function canMoveOutOfChannel(s: Session, sub: Stream): boolean {
+  if (sub.is_archived) return false
+  if (s.role.admin) return true
+  return holdsOrgSetting(s, 'can_move_messages_between_channels_group') || hasChannelPermission(s, sub, 'can_move_messages_out_of_channel_group')
+}
+
+/** True when a message sent at `timestamp` is still in the time limit of a move. */
+export function inMoveLimit(s: Session, timestamp: number, toChannel: boolean): boolean {
+  if (s.role.admin || s.role.moderator) return true
+  const limit = toChannel ? s.realm.moveChannelLimitSeconds : s.realm.moveTopicLimitSeconds
+  return limit === null || Date.now() / 1000 - timestamp < limit
+}
+
 // --- Group-setting values ----------------------------------------------------------
 
 /** Names for system groups, as the web app shows them. */

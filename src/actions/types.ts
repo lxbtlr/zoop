@@ -6,6 +6,8 @@ import type { Message } from '@/zulip/types'
 /** Something the user can act on: what a right-click or the palette applies to. */
 export type Target =
   | { kind: 'message'; accountId: string; message: Message; spec: NarrowSpec }
+  /** The selected messages of one column, ascending. */
+  | { kind: 'messages'; accountId: string; messages: Message[]; spec: NarrowSpec }
   | { kind: 'column'; accountId: string; entry: StripEntry }
   | { kind: 'channel'; accountId: string; streamId: number }
   | { kind: 'user'; accountId: string; userId: number }

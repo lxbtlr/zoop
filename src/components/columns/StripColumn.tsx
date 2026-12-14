@@ -24,9 +24,11 @@ import type { StripEntry } from '@/state/strip'
 import { canEdit, isOwn } from '@/state/message-ops'
 import { useApp, type Account } from '@/state/store'
 import { startEdit } from '@/lib/message-edit'
+import { useMessageSelect } from '@/lib/message-select'
 import { PresenceDot } from '@/components/shell/Presence'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { SelectionBar } from './SelectionBar'
 import { TopicSwitcher } from './TopicSwitcher'
 
 export const COLUMN_WIDTH = 440
@@ -123,6 +125,11 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   const users = useApp((s) => s.sessions[accountId]?.users)
   const policy = useApp((s) =>
     spec.kind === 'stream' ? (s.sessions[accountId]?.userTopics[spec.streamId]?.[entry.key] ?? 0) : 0,
+  )
+
+  // The selected messages, while this column has the selection.
+  const selected = useMessageSelect((s) =>
+    s.current?.accountId === accountId && s.current.narrowKey === key ? s.current.ids : null,
   )
 
   const rootRef = useRef<HTMLElement>(null)
@@ -287,10 +294,19 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
+      {selected && (
+        <SelectionBar
+          accountId={accountId}
+          narrowKey={key}
+          ids={selected}
+          className={cn('pb-0', props.focusLayout && FOCUS_PADDING)}
+        />
+      )}
       {!isFeed && (
         <Composer
-          // The typing line below gives the space under the composer.
-          className={cn('pb-0', props.focusLayout && FOCUS_PADDING)}
+          // The typing line below gives the space under the composer. During a
+          // selection the composer hides, and keeps its text, cards and files.
+          className={cn('pb-0', props.focusLayout && FOCUS_PADDING, selected && 'hidden')}
           onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}

@@ -99,8 +99,16 @@ export type Session = {
   realmEmoji: Record<string, RealmEmoji>
   /** URL of Zulip's Unicode emoji table. */
   emojiDataUrl: string | null
-  /** Message edit and delete rules of the organization. */
-  realm: { allowEditing: boolean; editLimitSeconds: number | null; deleteLimitSeconds: number | null }
+  /** Message edit, delete and move rules of the organization. Null: no time limit. */
+  realm: {
+    allowEditing: boolean
+    editLimitSeconds: number | null
+    deleteLimitSeconds: number | null
+    /** Time limit to move a message to another topic. Administrators and moderators have no limit. */
+    moveTopicLimitSeconds: number | null
+    /** Time limit to move a message to another channel. Administrators and moderators have no limit. */
+    moveChannelLimitSeconds: number | null
+  }
   /** The user's role in the organization. */
   role: { owner: boolean; admin: boolean; moderator: boolean; guest: boolean }
   /** User groups, system groups included, by id. */
@@ -231,7 +239,7 @@ export const emptySession = (): Session => ({
   folders: [],
   realmEmoji: {},
   emojiDataUrl: null,
-  realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null },
+  realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null, moveTopicLimitSeconds: null, moveChannelLimitSeconds: null },
   role: { owner: false, admin: false, moderator: false, guest: false },
   groups: {},
   defaultStreams: [],

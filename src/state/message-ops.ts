@@ -190,6 +190,32 @@ export async function moveTopic(
   renamePrefs(accountId, streamId, topicKey(topic), to.streamId === streamId ? topicKey(to.topic) : null)
 }
 
+/**
+ * Moves single messages, one request each: the API moves one message, the
+ * messages after it, or the whole topic. The requests post no automated
+ * notices, as each notice names one message. Returns how many moved; on a
+ * failure it throws with that count in the message.
+ */
+export async function moveMessages(
+  accountId: string,
+  messages: Message[],
+  to: { streamId: number; topic: string },
+): Promise<number> {
+  const c = client(accountId)
+  let moved = 0
+  for (const m of messages) {
+    const target = { streamId: to.streamId === m.stream_id ? undefined : to.streamId, topic: to.topic }
+    try {
+      await c.moveMessages(m.id, target, 'change_one', { oldThread: false, newThread: false })
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error(moved ? `Moved ${moved} of ${messages.length} messages. ${reason}` : reason)
+    }
+    moved++
+  }
+  return moved
+}
+
 export const isResolved = (topic: string) => topic.startsWith(RESOLVED_PREFIX)
 
 export function toggleResolved(accountId: string, streamId: number, topic: string): Promise<void> {

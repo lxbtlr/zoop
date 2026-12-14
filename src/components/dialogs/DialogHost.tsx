@@ -194,14 +194,20 @@ function MoveDialog({ request }: { request: Extract<DialogRequest, { type: 'move
   const subs = useApp((s) => s.sessions[request.accountId]?.subscriptions)
   const [streamId, setStreamId] = useState(request.streamId)
   const [topic, setTopic] = useState(request.topic)
-  const channels = useMemo(() => Object.values(subs ?? {}).sort((a, b) => a.name.localeCompare(b.name)), [subs])
+  const channels = useMemo(
+    () =>
+      Object.values(subs ?? {})
+        .filter((c) => !request.channels || request.channels.includes(c.stream_id))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [subs, request.channels],
+  )
   const submit = () => topic.trim() && settleDialog({ streamId, topic: topic.trim() })
 
   return (
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Move topic</DialogTitle>
-        <DialogDescription>All messages of “{request.topic}” move.</DialogDescription>
+        <DialogTitle>{request.title ?? 'Move topic'}</DialogTitle>
+        <DialogDescription>{request.description ?? `All messages of “${request.topic}” move.`}</DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
         <Label>Channel</Label>

@@ -403,16 +403,22 @@ export class ZulipClient {
     return this.call('PATCH', `/messages/${messageId}`, { content })
   }
 
-  /** Renames or moves the messages of a topic, starting from `messageId`. */
+  /**
+   * Renames or moves the messages of a topic, starting from `messageId`.
+   * Without `notify`, the server's defaults decide the automated notices.
+   */
   moveMessages(
     messageId: number,
     to: { topic?: string; streamId?: number },
     propagateMode: 'change_one' | 'change_later' | 'change_all',
+    notify?: { oldThread: boolean; newThread: boolean },
   ): Promise<unknown> {
     return this.call('PATCH', `/messages/${messageId}`, {
       topic: to.topic,
       stream_id: to.streamId,
       propagate_mode: propagateMode,
+      send_notification_to_old_thread: notify?.oldThread,
+      send_notification_to_new_thread: notify?.newThread,
     })
   }
 

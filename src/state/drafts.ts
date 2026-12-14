@@ -13,15 +13,20 @@ export function getDraft(accountId: string, key: string): Draft | undefined {
   return useApp.getState().drafts[accountId]?.[key]
 }
 
-/** Changes part of a draft. A draft with no content and no topic goes away. */
+const isEmpty = (d: Draft) => !d.content.trim() && !d.topic?.trim() && !d.attachments?.length
+
+const sameAttachments = (a: Draft['attachments'], b: Draft['attachments']) =>
+  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((x, i) => x.url === b?.[i].url)
+
+/** Changes part of a draft. A draft with no content, no topic and no attachments goes away. */
 export function updateDraft(accountId: string, key: string, patch: Partial<Draft>): void {
   const current = getDraft(accountId, key)
   const next: Draft = { content: '', ...current, ...patch }
-  if (current && current.content === next.content && current.topic === next.topic) return
-  if (!current && !next.content.trim() && !next.topic?.trim()) return
+  if (current && current.content === next.content && current.topic === next.topic && sameAttachments(current.attachments, next.attachments)) return
+  if (!current && isEmpty(next)) return
   setApp((s) => {
     const byKey = (s.drafts[accountId] ??= {})
-    if (!next.content.trim() && !next.topic?.trim()) delete byKey[key]
+    if (isEmpty(next)) delete byKey[key]
     else byKey[key] = next
   })
 }

@@ -1,5 +1,5 @@
 import { ArrowUp, LineSquiggle, Paperclip } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   channelSuggestions,
@@ -14,17 +14,23 @@ import { registerComposer } from '@/lib/composer-registry'
 import { useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
 import { clientFor, ensureTopics } from '@/state/actions'
-import { useApp } from '@/state/store'
+import { useApp, type DraftAttachment } from '@/state/store'
 import { getDraft, updateDraft } from '@/state/drafts'
+import { attachmentLink, isImageName, type Attachment } from '@/lib/attachments'
+import { AttachmentTray } from './ComposerAttachments'
 
 const MAX_COMPOSER_HEIGHT = 220
 
 /** Milliseconds of no typing before a draft saves. */
 const DRAFT_SAVE_DELAY_MS = 300
 
+/** Makes the ids of attachments in all composers. */
+let nextAttachmentId = 0
+
 /**
  * Message input. Enter sends, Shift+Enter adds a line, Escape leaves.
- * Typing @, # or : shows suggestions. Pasted or dropped files upload.
+ * Typing @, # or : shows suggestions. Pasted or dropped files upload at once
+ * and show as tiles below the text; their links go into the message when it sends.
  * With `topicInput`, a topic field shows above the message field.
  */
 export function Composer(props: {
@@ -55,7 +61,16 @@ export function Composer(props: {
   const { accountId, draftKey } = props
   const mobile = useIsMobile()
   const [content, setContent] = useState(() => (draftKey ? getDraft(accountId, draftKey)?.content : undefined) ?? props.initialContent ?? '')
-  const [uploads, setUploads] = useState(0)
+  const [attachments, setAttachments] = useState<Attachment[]>(() =>
+    ((draftKey ? getDraft(accountId, draftKey)?.attachments : undefined) ?? []).map((upload) => ({
+      id: ++nextAttachmentId,
+      name: upload.filename,
+      image: isImageName(upload.filename),
+      upload,
+    })),
+  )
+  const uploading = attachments.some((a) => !a.upload)
+  const uploaded = useMemo(() => attachments.flatMap((a) => (a.upload ? [a.upload] : [])), [attachments])
   const [dragOver, setDragOver] = useState(false)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -80,24 +95,30 @@ export function Composer(props: {
   }, [columnKey])
 
   // The draft saves when typing pauses, and when the composer goes away
-  // (a view switch) with a save still waiting.
-  const unsaved = useRef<string | null>(null)
+  // (a view switch) with a save still waiting. Only finished uploads save.
+  const unsaved = useRef<{ content: string; attachments: DraftAttachment[] } | null>(null)
   useEffect(() => {
     if (!draftKey) return
-    unsaved.current = content
+    const draft = { content, attachments: uploaded }
+    unsaved.current = draft
     const timer = setTimeout(() => {
-      updateDraft(accountId, draftKey, { content })
+      updateDraft(accountId, draftKey, draft)
       unsaved.current = null
     }, DRAFT_SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [accountId, draftKey, content])
+  }, [accountId, draftKey, content, uploaded])
   useEffect(() => {
     if (!draftKey) return
     const pending = unsaved
     return () => {
-      if (pending.current !== null) updateDraft(accountId, draftKey, { content: pending.current })
+      if (pending.current !== null) updateDraft(accountId, draftKey, pending.current)
     }
   }, [accountId, draftKey])
+
+  // Local previews of pasted images go away with the composer.
+  const current = useRef(attachments)
+  current.current = attachments
+  useEffect(() => () => current.current.forEach(revokePreview), [])
 
   const { autoFocus } = props
   useEffect(() => {
@@ -137,26 +158,32 @@ export function Composer(props: {
     const client = clientFor(accountId)
     if (!client || files.length === 0) return
     ac.dismiss()
-    setUploads((n) => n + files.length)
-    for (const file of files) {
-      const placeholder = `[Uploading ${file.name}…]()`
-      setContent((c) => (c && !c.endsWith('\n') && !c.endsWith(' ') ? `${c} ` : c) + placeholder)
-      try {
-        const { url, filename } = await client.uploadFile(file)
-        const link = `[${filename.replace(/[[\]]/g, '')}](${url})`
-        setContent((c) => c.replace(placeholder, link))
-      } catch (err) {
-        setContent((c) => c.replace(placeholder, ''))
-        toast.error(`Upload of ${file.name} failed`, { description: err instanceof Error ? err.message : String(err) })
-      } finally {
-        setUploads((n) => n - 1)
-      }
-    }
+    const added = files.map((file): Attachment => {
+      const image = file.type.startsWith('image/')
+      return { id: ++nextAttachmentId, name: file.name, image, preview: image ? URL.createObjectURL(file) : undefined }
+    })
+    setAttachments((list) => [...list, ...added])
+    await Promise.all(
+      added.map(async (a, i) => {
+        try {
+          const upload = await client.uploadFile(files[i])
+          setAttachments((list) => list.map((x) => (x.id === a.id ? { ...x, upload } : x)))
+        } catch (err) {
+          removeAttachment(a)
+          toast.error(`Upload of ${a.name} failed`, { description: err instanceof Error ? err.message : String(err) })
+        }
+      }),
+    )
+  }
+
+  function removeAttachment(a: Attachment) {
+    revokePreview(a)
+    setAttachments((list) => list.filter((x) => x.id !== a.id))
   }
 
   async function send() {
-    const text = content.trim()
-    if (!text || uploads > 0) return
+    const text = [content.trim(), ...uploaded.map(attachmentLink)].filter(Boolean).join('\n')
+    if (!text || uploading) return
     if (props.keepOnSend) {
       try {
         await props.onSend(text)
@@ -167,12 +194,17 @@ export function Composer(props: {
     }
     // The message shows at once as a local echo, so the composer clears at
     // once too; a failed send puts the text back.
+    const typed = content.trim()
+    const sent = attachments
     setContent('')
+    setAttachments([])
     props.onInput?.('')
     try {
       await props.onSend(text)
+      sent.forEach(revokePreview)
     } catch (err) {
-      setContent((c) => (c ? `${text}\n${c}` : text))
+      setContent((c) => (c && typed ? `${typed}\n${c}` : c || typed))
+      setAttachments((list) => [...sent, ...list])
       toast.error('Message not sent', { description: err instanceof Error ? err.message : String(err) })
     }
   }
@@ -297,7 +329,7 @@ export function Composer(props: {
               // Keep the keyboard open: the press must not take focus from the text field.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => void send()}
-              disabled={!content.trim() || uploads > 0}
+              disabled={(!content.trim() && attachments.length === 0) || uploading}
               className="m-1 ml-0 rounded-full bg-foreground p-1.5 text-background transition-opacity disabled:opacity-30"
             >
               <ArrowUp className="size-4" />
@@ -314,11 +346,15 @@ export function Composer(props: {
             }}
           />
         </div>
-        {uploads > 0 && <div className="px-3 pb-1.5 text-[0.6875rem] text-muted-foreground">Uploading…</div>}
+        {attachments.length > 0 && <AttachmentTray accountId={accountId} attachments={attachments} onRemove={removeAttachment} />}
       </div>
       </div>
     </div>
   )
+}
+
+function revokePreview(a: Attachment) {
+  if (a.preview) URL.revokeObjectURL(a.preview)
 }
 
 function useAutocomplete(accountId: string) {

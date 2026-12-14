@@ -150,8 +150,11 @@ export type Session = {
 
 export type MessageDensity = 'default' | 'compact' | 'bubbles'
 
+/** A file uploaded for an unsent message. Its link goes into the message when it sends. */
+export type DraftAttachment = { url: string; filename: string }
+
 /** An unsent message. `topic` belongs to a draft of a new topic. */
-export type Draft = { content: string; topic?: string }
+export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[] }
 
 export type OrgSettings = {
   topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'

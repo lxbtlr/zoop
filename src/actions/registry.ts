@@ -46,6 +46,7 @@ import {
   canDelete,
   canEdit,
   deleteMessage,
+  deleteMessages,
   getRawContent,
   isResolved,
   markRead,
@@ -253,6 +254,30 @@ const selectionMessageActions = [
       const moved = await moveMessages(t.accountId, t.messages, to)
       stopSelect()
       toast.success(moved === 1 ? 'Moved 1 message' : `Moved ${moved} messages`)
+    },
+  }),
+  defineAction({
+    id: 'messages.delete',
+    kind: 'messages',
+    label: 'Delete…',
+    icon: Trash2,
+    destructive: true,
+    when: (t) => t.messages.length > 0 && t.messages.every((m) => canDelete(m, t.accountId)),
+    run: async (t) => {
+      const n = t.messages.length
+      const ok = await ui.confirm({
+        title: n === 1 ? 'Delete this message?' : `Delete ${n} messages?`,
+        description: 'Everyone loses access to them. You cannot undo this.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!ok) return
+      await deleteMessages(
+        t.accountId,
+        t.messages.map((m) => m.id),
+      )
+      stopSelect()
+      toast.success(n === 1 ? 'Deleted 1 message' : `Deleted ${n} messages`)
     },
   }),
 ]

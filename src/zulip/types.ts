@@ -25,6 +25,8 @@ export type User = {
   full_name: string
   avatar_url: string | null
   is_bot: boolean
+  /** The user who owns the bot. Present for bots. */
+  bot_owner_id?: number | null
   is_active?: boolean
   timezone?: string
   /** 100 owner, 200 administrator, 300 moderator, 400 member, 600 guest. */

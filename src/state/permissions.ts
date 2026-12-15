@@ -1,4 +1,4 @@
-import type { ChannelGroupSetting, GroupSettingValue, Stream, UserGroup } from '@/zulip/types'
+import type { ChannelGroupSetting, GroupSettingValue, Message, Stream, UserGroup } from '@/zulip/types'
 import type { Session } from './store'
 
 // Channel permissions, as the Zulip web app computes them. The server makes
@@ -140,6 +140,30 @@ export function inMoveLimit(s: Session, timestamp: number, toChannel: boolean): 
   if (s.role.admin || s.role.moderator) return true
   const limit = toChannel ? s.realm.moveChannelLimitSeconds : s.realm.moveTopicLimitSeconds
   return limit === null || Date.now() / 1000 - timestamp < limit
+}
+
+// --- Deleting messages ------------------------------------------------------------
+
+/**
+ * Deleting a message. A user who can delete any message has no time limit;
+ * the others can delete their own messages, and those of their bots, in
+ * the organization's time limit. Messages of archived channels stay.
+ */
+export function canDeleteMessage(s: Session, m: Message): boolean {
+  const sub = m.type === 'stream' && m.stream_id !== undefined ? (s.subscriptions[m.stream_id] ?? s.otherStreams[m.stream_id]) : undefined
+  if (sub?.is_archived) return false
+
+  // Before the setting existed, only administrators deleted others' messages.
+  const anyValue = s.org.groupSettings.can_delete_any_message_group
+  if (anyValue === undefined ? s.role.admin : groupHasUser(s, anyValue)) return true
+  if (sub && hasChannelPermission(s, sub, 'can_delete_any_message_group')) return true
+
+  const own = m.sender_id === s.userId || s.users[m.sender_id]?.bot_owner_id === s.userId
+  if (!own) return false
+  const ownAllowed =
+    holdsOrgSetting(s, 'can_delete_own_message_group') || (!!sub && hasChannelPermission(s, sub, 'can_delete_own_message_group'))
+  const limit = s.realm.deleteLimitSeconds
+  return ownAllowed && (limit === null || Date.now() / 1000 - m.timestamp < limit)
 }
 
 // --- Group-setting values ----------------------------------------------------------

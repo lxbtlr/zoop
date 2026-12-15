@@ -2,6 +2,7 @@ import type { Message, VisibilityPolicy } from '@/zulip/types'
 import { clientFor } from './actions'
 import type { EmojiEntry } from './emoji'
 import { optimistic, readFlagEvent } from './optimistic'
+import { canDeleteMessage } from './permissions'
 import { dmParticipants, narrowKey, topicKey, type NarrowSpec } from './narrow'
 import { setApp, streamView, useApp, type ColumnPrefs, type Quote } from './store'
 
@@ -55,16 +56,28 @@ export function canEdit(m: Message, accountId: string): boolean {
   return limit === null || Date.now() / 1000 - m.timestamp < limit
 }
 
-/** True when this own message is in its delete time window. The server checks permissions. */
+/** True when the user can delete this message (see canDeleteMessage). The server makes the final decision. */
 export function canDelete(m: Message, accountId: string): boolean {
-  if (!isOwn(m, accountId)) return false
-  const limit = useApp.getState().sessions[accountId]?.realm.deleteLimitSeconds ?? null
-  return limit === null || Date.now() / 1000 - m.timestamp < limit
+  const s = useApp.getState().sessions[accountId]
+  return !!s && !m.local_echo && canDeleteMessage(s, m)
 }
 
 export const getRawContent = (accountId: string, id: number) => client(accountId).getRawContent(id)
 export const editContent = (accountId: string, id: number, content: string) => client(accountId).editContent(id, content)
 export const deleteMessage = (accountId: string, id: number) => client(accountId).deleteMessage(id)
+
+/** Deletes messages, one request each. On a failure it throws with the count of deleted messages. */
+export async function deleteMessages(accountId: string, ids: number[]): Promise<void> {
+  const c = client(accountId)
+  for (const [i, id] of ids.entries()) {
+    try {
+      await c.deleteMessage(id)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new Error(i ? `Deleted ${i} of ${ids.length} messages. ${reason}` : reason)
+    }
+  }
+}
 
 export function toggleStar(accountId: string, m: Message): Promise<void> {
   const op = m.flags.includes('starred') ? 'remove' : 'add'

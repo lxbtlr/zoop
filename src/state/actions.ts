@@ -2,6 +2,7 @@ import { getServerSettings, ZulipClient } from '@/zulip/client'
 import { EventQueue } from '@/zulip/event-queue'
 import { isActive, takeInputFlag } from '@/lib/activity'
 import { notifyForMessage } from '@/lib/notifications'
+import { clickForMessage } from '@/lib/sounds'
 import { applyEvent, mergePresence, noteTopicName, pruneTyping, removeEcho, sessionFromSnapshot } from './events'
 import { applyLocally, readFlagEvent } from './optimistic'
 import { dmKey, matchesNarrow, mergeIds, narrowKey, type NarrowSpec, toApiNarrow, topicKey } from './narrow'
@@ -19,7 +20,9 @@ import {
   type ColumnPrefs,
   streamUnread,
   viewStreamId,
+  SOUND_SETTINGS,
   type Session,
+  type SoundSetting,
   type Topic,
   type ViewKey,
 } from './store'
@@ -75,6 +78,7 @@ export async function boot(): Promise<void> {
     s.messageDensity = saved.messageDensity ?? 'default'
     s.theme = saved.theme ?? 'system'
     s.quickReactions = saved.quickReactions ?? DEFAULT_QUICK_REACTIONS
+    s.messageSounds = SOUND_SETTINGS.includes(saved.messageSounds as SoundSetting) ? (saved.messageSounds as SoundSetting) : 'view'
     applyStartRoute(s)
     s.hydrated = true
   })
@@ -131,6 +135,8 @@ async function connect(account: Account, apiKey: string): Promise<void> {
           if (e.type !== 'message') continue
           const m = { ...(e.message as Message), flags: (e.flags as string[] | undefined) ?? [] }
           void notifyForMessage(account.id, m)
+          // A message sent here clicked when its local echo showed.
+          if (typeof e.local_message_id !== 'string') clickForMessage(account.id, m)
         }
       })
       setApp((s) => {
@@ -427,6 +433,7 @@ export async function sendTo(accountId: string, spec: NarrowSpec, content: strin
     applyEvent(sess, { id: -1, type: 'message', message: echo, flags: ['read'] })
     sess.localEchoes[localId] = tempId
   })
+  clickForMessage(accountId, echo)
 
   const echoParams = queueId ? { queueId, localId } : undefined
   try {

@@ -1,5 +1,5 @@
 import { platform } from '@/platform'
-import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type MessageDensity, type ThemeSetting, type ViewKey } from './store'
+import { emptyPrefs, streamView, useApp, type Account, type ColumnPrefs, type Draft, type MessageDensity, type SoundSetting, type ThemeSetting, type ViewKey } from './store'
 
 /** The part of AppState that survives a restart. API keys are not here. */
 type Persisted = {
@@ -17,6 +17,7 @@ type Persisted = {
   messageDensity?: MessageDensity
   theme?: ThemeSetting
   quickReactions?: string[]
+  messageSounds?: SoundSetting
 }
 
 type Saved = Record<string, unknown> & { version?: number }
@@ -96,6 +97,7 @@ export function startPersisting(): () => void {
       messageDensity: s.messageDensity,
       theme: s.theme,
       quickReactions: s.quickReactions,
+      messageSounds: s.messageSounds,
     }
     // Immer keeps references stable, so a shallow compare finds real changes.
     const changed =

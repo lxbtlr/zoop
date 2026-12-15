@@ -14,6 +14,7 @@ import { useResolvedTheme, useTheme } from '@/lib/theme'
 import { useTypeToFocus } from '@/hooks/useTypeToFocus'
 import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
+import { primeSounds } from '@/lib/sounds'
 import { boot } from '@/state/actions'
 import { useActiveAccount, useApp } from '@/state/store'
 
@@ -30,6 +31,7 @@ export default function App() {
     })
   }, [])
   useEffect(startBadge, [])
+  useEffect(primeSounds, [])
   const signedIn = !!account
   useEffect(() => {
     if (signedIn) void promptForNotifications()

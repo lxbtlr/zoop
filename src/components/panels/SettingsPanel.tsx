@@ -12,7 +12,7 @@ import { TEXT_SCALES } from '@/lib/text-scale'
 import { cn } from '@/lib/utils'
 import { clientFor, setLayout, signOut } from '@/state/actions'
 import { optimistic } from '@/state/optimistic'
-import { DEFAULT_QUICK_REACTIONS, setApp, useActiveAccount, useApp, type ThemeSetting } from '@/state/store'
+import { DEFAULT_QUICK_REACTIONS, setApp, useActiveAccount, useApp, type SoundSetting, type ThemeSetting } from '@/state/store'
 import { platform } from '@/platform'
 import type { NotificationState } from '@/platform/types'
 import type { NotificationSettings } from '@/zulip/types'
@@ -217,6 +217,12 @@ function QuickReactionSettings() {
   )
 }
 
+const SOUND_OPTIONS: { value: SoundSetting; label: string; description: string }[] = [
+  { value: 'all', label: 'Everywhere', description: 'Messages in all channels and direct messages.' },
+  { value: 'view', label: 'Open channel', description: 'Messages in the channel, or the direct messages, that the view shows.' },
+  { value: 'off', label: 'Off', description: 'No message sounds.' },
+]
+
 function AppearanceSettings() {
   const layout = useApp((s) => s.layout)
   const textScale = useApp((s) => s.textScale)
@@ -224,6 +230,7 @@ function AppearanceSettings() {
   const density = useApp((s) => s.messageDensity)
   const left = useApp((s) => s.leftSidebarOpen)
   const right = useApp((s) => s.rightSidebarOpen)
+  const sounds = useApp((s) => s.messageSounds)
   return (
     <>
       <PanelSection title="Theme" description="Light or dark colors, on this device. System follows the operating system.">
@@ -305,6 +312,22 @@ function AppearanceSettings() {
         <PanelRow label="People">
           <Switch checked={right} onCheckedChange={(v) => setApp((s) => void (s.rightSidebarOpen = v))} />
         </PanelRow>
+      </PanelSection>
+      <PanelSection
+        title="Message sounds"
+        description="A click when a message arrives, your own messages included, on this device. Muted channels and topics make no sound."
+      >
+        {SOUND_OPTIONS.map((o) => (
+          <PanelRow key={o.value} label={o.label} description={o.description}>
+            <input
+              type="radio"
+              name="message-sounds"
+              checked={sounds === o.value}
+              onChange={() => setApp((s) => void (s.messageSounds = o.value))}
+              className="size-4 accent-foreground"
+            />
+          </PanelRow>
+        ))}
       </PanelSection>
     </>
   )

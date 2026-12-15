@@ -20,6 +20,10 @@ import type {
 /** The default quick reactions, by Zulip emoji name. Settings can change them. */
 export const DEFAULT_QUICK_REACTIONS = ['+1', 'tada', 'heart', 'joy', 'eyes']
 
+/** When a new message clicks: always, in the active view, or never. */
+export type SoundSetting = 'all' | 'view' | 'off'
+export const SOUND_SETTINGS: SoundSetting[] = ['all', 'view', 'off']
+
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
   id: string
@@ -212,6 +216,8 @@ export type AppState = {
   theme: ThemeSetting
   /** Emoji names for one-click reactions at the top of a message's menu. */
   quickReactions: string[]
+  /** When a new message clicks (see sounds.ts). */
+  messageSounds: SoundSetting
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -307,6 +313,7 @@ export const useApp = create<AppState>()(
     messageDensity: 'default',
     theme: 'system',
     quickReactions: DEFAULT_QUICK_REACTIONS,
+    messageSounds: 'view',
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

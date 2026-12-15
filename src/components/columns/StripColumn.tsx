@@ -26,6 +26,7 @@ import { useApp, type Account } from '@/state/store'
 import { startEdit } from '@/lib/message-edit'
 import { useMessageSelect } from '@/lib/message-select'
 import { PresenceDot } from '@/components/shell/Presence'
+import { TypingDots } from '@/components/TypingDots'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { SelectionBar } from './SelectionBar'
@@ -354,11 +355,7 @@ function TypingLine({ accountId, convKey, className }: { accountId: string; conv
     >
       {text && (
         <>
-          <span className="flex gap-0.5" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
-            ))}
-          </span>
+          <TypingDots />
           {text}
         </>
       )}

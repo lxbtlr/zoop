@@ -528,6 +528,7 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       const byUser = (s.typing[conv] ??= {})
       if (e.op === 'start') byUser[sender] = Date.now() + s.timing.typingExpiryMs
       else delete byUser[sender]
+      if (Object.keys(byUser).length === 0) delete s.typing[conv]
       break
     }
 

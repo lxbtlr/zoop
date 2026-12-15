@@ -53,6 +53,9 @@ import {
 import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
 import { channelGroups } from '@/state/subscriptions'
 import type { Subscription } from '@/zulip/types'
+import { TypingDots } from '@/components/TypingDots'
+import { useChannelTyping, useTyping } from '@/hooks/useTyping'
+import { dmConvKey, topicConvKey } from '@/state/narrow'
 import { RealmIcon, UserAvatar } from './Identity'
 import { PresenceDot, StatusEmoji } from './Presence'
 
@@ -351,7 +354,10 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             )}
             <span className="truncate">{dmTitle(session, c.userIds)}</span>
             {other && <StatusEmoji accountId={account.id} userId={other.user_id} />}
-            {unread > 0 && <span className={cn('ml-auto text-xs tabular-nums', UNREAD_COUNT)}>{unread}</span>}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              <RowTyping accountId={account.id} convKey={dmConvKey(c.userIds)} />
+              {unread > 0 && <span className={cn('text-xs tabular-nums', UNREAD_COUNT)}>{unread}</span>}
+            </span>
           </button>
         )
       })}
@@ -483,7 +489,10 @@ function ChannelRow(props: {
       >
         <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
         <span className="truncate">{sub.name}</span>
-        {showUnread && <span className={cn('ml-auto text-xs tabular-nums', active ? 'text-muted-foreground' : UNREAD_COUNT)}>{unread}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {!sub.is_muted && <ChannelTyping accountId={props.accountId} streamId={sub.stream_id} />}
+          {showUnread && <span className={cn('text-xs tabular-nums', active ? 'text-muted-foreground' : UNREAD_COUNT)}>{unread}</span>}
+        </span>
       </button>
       <div
         className={cn('grid transition-[grid-template-rows] ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
@@ -572,7 +581,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   return (
     <div className="space-y-px pb-1 max-md:space-y-0.5">
       {entries.map((e) => (
-        <TopicRow key={e.key} entry={e} session={session} focused={e.key === focusedKey} now={now} onClick={() => open(e.key)} />
+        <TopicRow key={e.key} accountId={accountId} streamId={streamId} entry={e} session={session} focused={e.key === focusedKey} now={now} onClick={() => open(e.key)} />
       ))}
       {showAll && limit < all.length && <div ref={sentinel} className="h-px" />}
       {more > 0 && (
@@ -617,7 +626,7 @@ function UnreadTopics({ accountId, streamId }: { accountId: string; streamId: nu
   return (
     <div className="space-y-px pb-1 max-md:space-y-0.5">
       {entries.map((e) => (
-        <TopicRow key={e.key} entry={e} session={session} focused={false} inBlock now={now} onClick={() => open(e.key)} />
+        <TopicRow key={e.key} accountId={accountId} streamId={streamId} entry={e} session={session} focused={false} inBlock now={now} onClick={() => open(e.key)} />
       ))}
     </div>
   )
@@ -625,6 +634,8 @@ function UnreadTopics({ accountId, streamId }: { accountId: string; streamId: nu
 
 /** A topic under a channel in the sidebar, with its unread count and the age of its newest message. */
 function TopicRow(props: {
+  accountId: string
+  streamId: number
   entry: { key: string; title: string; maxId: number; unread: number; pinned?: boolean }
   session: Session
   focused: boolean
@@ -651,6 +662,9 @@ function TopicRow(props: {
       {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
       <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
       <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
+        {topicPolicy(session, props.streamId, e.key) !== 1 && (
+          <RowTyping accountId={props.accountId} convKey={topicConvKey(props.streamId, e.key)} />
+        )}
         {e.unread > 0 && <span className={UNREAD_COUNT}>{e.unread}</span>}
         {session.messages[e.maxId] && (
           <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
@@ -660,6 +674,18 @@ function TopicRow(props: {
       </span>
     </button>
   )
+}
+
+/** Dots at the end of a sidebar row while someone types in its conversation. */
+function RowTyping({ accountId, convKey }: { accountId: string; convKey: string }) {
+  const typing = useTyping(accountId, convKey)
+  return typing ? <TypingDots className="text-muted-foreground" /> : null
+}
+
+/** Dots at the end of a channel row while someone types in one of its unmuted topics. */
+function ChannelTyping({ accountId, streamId }: { accountId: string; streamId: number }) {
+  const typing = useChannelTyping(accountId, streamId)
+  return typing ? <TypingDots className="text-muted-foreground" /> : null
 }
 
 function SidebarFooter({ account, session }: { account: Account; session: Session | undefined }) {

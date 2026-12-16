@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FolderInput,
   Link,
+  ListChecks,
   MailOpen,
   MessageSquare,
   Pencil,
@@ -29,7 +30,7 @@ import { toast } from 'sonner'
 import { ui } from '@/components/dialogs/ui'
 import { openPanel } from '@/components/panels/panel-store'
 import { focusColumnComposer } from '@/lib/column-focus'
-import { insertIntoComposer } from '@/lib/composer-registry'
+import { insertIntoComposer, quoteIntoComposer } from '@/lib/composer-registry'
 import { keybindHint } from '@/lib/keybinds'
 import {
   clientFor,
@@ -46,13 +47,15 @@ import {
   canDelete,
   canEdit,
   deleteMessage,
+  deleteMessages,
   getRawContent,
   isResolved,
   markRead,
   markUnreadFrom,
   messageLink,
+  moveMessages,
   moveTopic,
-  quoteMarkdown,
+  quoteOf,
   renameTopic,
   setTopicVisibility,
   toggleReaction,
@@ -61,6 +64,8 @@ import {
 } from '@/state/message-ops'
 import { convKeyOfMessage, dmKey, dmParticipants, narrowKey, topicKey } from '@/state/narrow'
 import { startEdit } from '@/lib/message-edit'
+import { startSelect, stopSelect } from '@/lib/message-select'
+import { canMoveInChannel, canMoveOutOfChannel, inMoveLimit } from '@/state/permissions'
 import { effectiveLayout, isCrossView, streamView, topicPolicy, useApp } from '@/state/store'
 import { defineAction, type Action, type Target, type TargetKind, type TargetOf } from './types'
 
@@ -69,6 +74,22 @@ const session = (accountId: string) => useApp.getState().sessions[accountId]
 async function copy(text: string, what: string) {
   await navigator.clipboard.writeText(text)
   toast.success(`Copied ${what}`)
+}
+
+/**
+ * Quotes a message, or `part` of its text, in the composer of its
+ * conversation, with a reply field under the quote.
+ */
+export async function quoteAndReply(t: TargetOf<'message'>, part?: string): Promise<void> {
+  const key = columnKeyOf(t.accountId, t)
+  const quote = await quoteOf(t.accountId, t.message, part)
+  revealColumn(t.accountId, key)
+  // The column can be collapsed or new; its composer exists after a render.
+  // The composer then puts the caret in the reply field of the quote.
+  requestAnimationFrame(() => {
+    focusColumnComposer(key)
+    quoteIntoComposer(key, quote)
+  })
 }
 
 /** Runs an action and reports a failure as a toast. */
@@ -123,15 +144,9 @@ const messageActions = [
     kind: 'message',
     label: 'Quote and reply',
     icon: Quote,
+    menuKey: 'r',
     run: async (t) => {
-      const key = columnKeyOf(t.accountId, t)
-      const text = await quoteMarkdown(t.accountId, t.message)
-      revealColumn(t.accountId, key)
-      // The column can be collapsed or new; its composer exists after a render.
-      requestAnimationFrame(() => {
-        insertIntoComposer(key, text)
-        focusColumnComposer(key)
-      })
+      await quoteAndReply(t)
     },
   }),
   defineAction({
@@ -169,7 +184,18 @@ const messageActions = [
     kind: 'message',
     label: 'Copy Markdown',
     icon: Code,
+    menuKey: 'c',
     run: async (t) => copy(await getRawContent(t.accountId, t.message.id), 'Markdown'),
+  }),
+  defineAction({
+    id: 'message.select',
+    kind: 'message',
+    label: 'Select messages',
+    icon: ListChecks,
+    menuKey: 's',
+    // A feed column has no composer to show the selection's actions.
+    when: (t) => t.spec.kind !== 'feed',
+    run: (t) => startSelect(t.accountId, narrowKey(t.spec), t.message.id),
   }),
   defineAction({
     id: 'message.delete',
@@ -186,6 +212,73 @@ const messageActions = [
         destructive: true,
       })
       if (ok) await deleteMessage(t.accountId, t.message.id)
+    },
+  }),
+]
+
+// --- Selected messages -----------------------------------------------------------
+
+/** The channel of the messages, when all are in one channel. */
+function channelOf(t: TargetOf<'messages'>): number | null {
+  const ids = new Set(t.messages.map((m) => (m.type === 'stream' ? m.stream_id : undefined)))
+  const [id] = ids
+  return ids.size === 1 && id !== undefined ? id : null
+}
+
+const selectionMessageActions = [
+  defineAction({
+    id: 'messages.move',
+    kind: 'messages',
+    label: 'Move…',
+    icon: FolderInput,
+    when: (t) => {
+      const s = session(t.accountId)
+      const streamId = channelOf(t)
+      const sub = streamId === null ? undefined : s?.subscriptions[streamId]
+      return !!s && !!sub && (canMoveInChannel(s, sub) || canMoveOutOfChannel(s, sub))
+    },
+    run: async (t) => {
+      const s = session(t.accountId)!
+      const streamId = channelOf(t)!
+      const sub = s.subscriptions[streamId]
+      const others = canMoveOutOfChannel(s, sub) && t.messages.every((m) => inMoveLimit(s, m.timestamp, true))
+      const n = t.messages.length
+      const to = await ui.moveTopic(t.accountId, streamId, t.messages[0].subject, {
+        title: n === 1 ? 'Move message' : `Move ${n} messages`,
+        description: 'The selected messages move. The other messages of the topic stay.',
+        channels: others ? undefined : [streamId],
+      })
+      if (!to || (to.streamId === streamId && t.messages.every((m) => m.subject === to.topic))) return
+      const toChannel = to.streamId !== streamId
+      const old = t.messages.filter((m) => !inMoveLimit(s, m.timestamp, toChannel))
+      if (old.length) throw new Error(`${old.length} of the messages are too old to move.`)
+      const moved = await moveMessages(t.accountId, t.messages, to)
+      stopSelect()
+      toast.success(moved === 1 ? 'Moved 1 message' : `Moved ${moved} messages`)
+    },
+  }),
+  defineAction({
+    id: 'messages.delete',
+    kind: 'messages',
+    label: 'Delete…',
+    icon: Trash2,
+    destructive: true,
+    when: (t) => t.messages.length > 0 && t.messages.every((m) => canDelete(m, t.accountId)),
+    run: async (t) => {
+      const n = t.messages.length
+      const ok = await ui.confirm({
+        title: n === 1 ? 'Delete this message?' : `Delete ${n} messages?`,
+        description: 'Everyone loses access to them. You cannot undo this.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      })
+      if (!ok) return
+      await deleteMessages(
+        t.accountId,
+        t.messages.map((m) => m.id),
+      )
+      stopSelect()
+      toast.success(n === 1 ? 'Deleted 1 message' : `Deleted ${n} messages`)
     },
   }),
 ]
@@ -416,6 +509,7 @@ const ALL: Action[] = [
   ...selectionActions,
   ...linkActions,
   ...messageActions,
+  ...selectionMessageActions,
   ...columnActions,
   ...channelActions,
   ...userActions,

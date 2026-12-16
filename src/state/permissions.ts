@@ -1,4 +1,4 @@
-import type { ChannelGroupSetting, GroupSettingValue, Stream, UserGroup } from '@/zulip/types'
+import type { ChannelGroupSetting, GroupSettingValue, Message, Stream, UserGroup } from '@/zulip/types'
 import type { Session } from './store'
 
 // Channel permissions, as the Zulip web app computes them. The server makes
@@ -108,6 +108,62 @@ export function canSubscribeOthers(s: Session, sub: Stream): boolean {
 export function canUnsubscribeOthers(s: Session, sub: Stream): boolean {
   if (!hasMetadataAccess(s, sub)) return false
   return canAdminister(s, sub) || hasChannelPermission(s, sub, 'can_remove_subscribers_group')
+}
+
+// --- Moving messages ----------------------------------------------------------------
+
+/**
+ * True when the user holds an organization setting. An older server that
+ * sends no such setting gets true: the server decides.
+ */
+function holdsOrgSetting(s: Session, name: string): boolean {
+  const value = s.org.groupSettings[name]
+  return value === undefined || groupHasUser(s, value)
+}
+
+/** Moving messages to another topic of the channel. */
+export function canMoveInChannel(s: Session, sub: Stream): boolean {
+  if (sub.is_archived) return false
+  if (s.role.admin) return true
+  return holdsOrgSetting(s, 'can_move_messages_between_topics_group') || hasChannelPermission(s, sub, 'can_move_messages_within_channel_group')
+}
+
+/** Moving messages out of the channel. */
+export function canMoveOutOfChannel(s: Session, sub: Stream): boolean {
+  if (sub.is_archived) return false
+  if (s.role.admin) return true
+  return holdsOrgSetting(s, 'can_move_messages_between_channels_group') || hasChannelPermission(s, sub, 'can_move_messages_out_of_channel_group')
+}
+
+/** True when a message sent at `timestamp` is still in the time limit of a move. */
+export function inMoveLimit(s: Session, timestamp: number, toChannel: boolean): boolean {
+  if (s.role.admin || s.role.moderator) return true
+  const limit = toChannel ? s.realm.moveChannelLimitSeconds : s.realm.moveTopicLimitSeconds
+  return limit === null || Date.now() / 1000 - timestamp < limit
+}
+
+// --- Deleting messages ------------------------------------------------------------
+
+/**
+ * Deleting a message. A user who can delete any message has no time limit;
+ * the others can delete their own messages, and those of their bots, in
+ * the organization's time limit. Messages of archived channels stay.
+ */
+export function canDeleteMessage(s: Session, m: Message): boolean {
+  const sub = m.type === 'stream' && m.stream_id !== undefined ? (s.subscriptions[m.stream_id] ?? s.otherStreams[m.stream_id]) : undefined
+  if (sub?.is_archived) return false
+
+  // Before the setting existed, only administrators deleted others' messages.
+  const anyValue = s.org.groupSettings.can_delete_any_message_group
+  if (anyValue === undefined ? s.role.admin : groupHasUser(s, anyValue)) return true
+  if (sub && hasChannelPermission(s, sub, 'can_delete_any_message_group')) return true
+
+  const own = m.sender_id === s.userId || s.users[m.sender_id]?.bot_owner_id === s.userId
+  if (!own) return false
+  const ownAllowed =
+    holdsOrgSetting(s, 'can_delete_own_message_group') || (!!sub && hasChannelPermission(s, sub, 'can_delete_own_message_group'))
+  const limit = s.realm.deleteLimitSeconds
+  return ownAllowed && (limit === null || Date.now() / 1000 - m.timestamp < limit)
 }
 
 // --- Group-setting values ----------------------------------------------------------

@@ -1,31 +1,80 @@
-import { ArrowUp, LineSquiggle, Paperclip } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core'
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, Paperclip, Plus, SendHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import {
-  channelSuggestions,
-  resolveChannel,
-  topicSuggestions,
-  emojiSuggestions,
-  findTrigger,
-  userSuggestions,
-  type Suggestion,
-} from '@/lib/autocomplete'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { attachmentLink, isImageName, type Attachment } from '@/lib/attachments'
 import { registerComposer } from '@/lib/composer-registry'
 import { useIsMobile } from '@/lib/mobile'
 import { cn } from '@/lib/utils'
-import { clientFor, ensureTopics } from '@/state/actions'
-import { useApp } from '@/state/store'
+import { clientFor } from '@/state/actions'
 import { getDraft, updateDraft } from '@/state/drafts'
-
-const MAX_COMPOSER_HEIGHT = 220
+import type { DraftAddon, DraftAttachment } from '@/state/store'
+import { ADDONS, addonKind, replyState } from './addons'
+import type { AddonKind, FieldKeyEvent } from './addons/types'
+import { AttachmentTray } from './ComposerAttachments'
+import { ComposerField } from './ComposerField'
 
 /** Milliseconds of no typing before a draft saves. */
 const DRAFT_SAVE_DELAY_MS = 300
 
+/** Makes the ids of attachments and addons in all composers. */
+let nextId = 0
+
+type Addon = DraftAddon & { id: number }
+
+/** One message of a send, and the parts of the composer it holds. */
+type Outgoing = { text: string; addonIds: number[]; main: boolean }
+
+const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
+
+/**
+ * The messages of a send, in card order. Inline addons next to each other
+ * make one message; an exclusive addon makes a message of its own. The main
+ * text and the attachments join the last message when it holds inline addons,
+ * and make a message of their own when it does not.
+ */
+function outgoing(addons: Addon[], content: string, uploaded: DraftAttachment[]): Outgoing[] {
+  const out: Outgoing[] = []
+  let group: Outgoing | null = null
+  for (const a of addons) {
+    const kind = addonKind(a.kind)
+    if (!kind || kind.isEmpty(a.state)) continue
+    const text = kind.toMarkdown(a.state)
+    if (kind.exclusive) {
+      out.push({ text, addonIds: [a.id], main: false })
+      group = null
+      continue
+    }
+    if (!group) {
+      group = { text: '', addonIds: [], main: false }
+      out.push(group)
+    }
+    group.text = group.text ? `${group.text}\n\n${text}` : text
+    group.addonIds.push(a.id)
+  }
+  const main = [content.trim(), uploaded.map(attachmentLink).join('\n')].filter(Boolean).join('\n\n')
+  if (main && group) {
+    group.text = `${group.text}\n\n${main}`
+    group.main = true
+  } else if (main) {
+    out.push({ text: main, addonIds: [], main: true })
+  }
+  return out
+}
+
 /**
  * Message input. Enter sends, Shift+Enter adds a line, Escape leaves.
- * Typing @, # or : shows suggestions. Pasted or dropped files upload.
- * With `topicInput`, a topic field shows above the message field.
+ * Typing @, # or : shows suggestions. Pasted or dropped files upload at once
+ * and show as tiles below the text; their links go into the message when it sends.
+ *
+ * Addons (see addons/types.ts) are cards above the main field: a reply to a
+ * quote, a poll, a to-do list. The + button adds them. The grip of a card, or
+ * Alt with the up and down arrows, moves it among the others. The up and down
+ * arrows move the caret through all fields at their first and last lines.
+ * With `topicInput`, a topic field shows above the main field.
  */
 export function Composer(props: {
   accountId: string
@@ -39,7 +88,7 @@ export function Composer(props: {
   autoFocus?: boolean
   /** Escape, when no suggestion list is open. Without it, Escape leaves the field. */
   onEscape?: () => void
-  /** Keeps the text while `onSend` runs, for an edit: the composer goes away when it succeeds. */
+  /** Keeps the text while `onSend` runs, for an edit: the composer goes away when it succeeds. It offers no addons. */
   keepOnSend?: boolean
   /** Up arrow in an empty composer: edits the user's last message. Returns false when there is none to edit. */
   onEditLast?: () => boolean
@@ -50,151 +99,229 @@ export function Composer(props: {
   onFocus?: () => void
   /** Called with the text after each edit, and with "" after a send. */
   onInput?: (text: string) => void
+  /** Sends one message. A send with exclusive addons calls it once for each message, in order. */
   onSend: (content: string) => Promise<void>
 }) {
   const { accountId, draftKey } = props
   const mobile = useIsMobile()
-  const [content, setContent] = useState(() => (draftKey ? getDraft(accountId, draftKey)?.content : undefined) ?? props.initialContent ?? '')
-  const [uploads, setUploads] = useState(0)
+  const draft = draftKey ? getDraft(accountId, draftKey) : undefined
+  const [content, setContent] = useState(() => draft?.content ?? props.initialContent ?? '')
+  const [addons, setAddons] = useState<Addon[]>(() =>
+    (draft?.addons ?? []).filter((a) => addonKind(a.kind)).map((a) => ({ ...a, id: ++nextId })),
+  )
+  const [attachments, setAttachments] = useState<Attachment[]>(() =>
+    (draft?.attachments ?? []).map((upload) => ({
+      id: ++nextId,
+      name: upload.filename,
+      image: isImageName(upload.filename),
+      upload,
+    })),
+  )
+  const uploading = attachments.some((a) => !a.upload)
+  const uploaded = useMemo(() => attachments.flatMap((a) => (a.upload ? [a.upload] : [])), [attachments])
+  const savedAddons = useMemo(() => addons.map(({ kind, state }) => ({ kind, state })), [addons])
+  const messages = useMemo(() => outgoing(addons, content, uploaded), [addons, content, uploaded])
+  const empty = !content.trim() && addons.length === 0 && attachments.length === 0
   const [dragOver, setDragOver] = useState(false)
-  const textRef = useRef<HTMLTextAreaElement | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const mainEl = useRef<HTMLTextAreaElement | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const ac = useAutocomplete(accountId)
+
+  /** The text fields of the composer, in screen order. */
+  const fieldEls = () => [...(root.current?.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('[data-field]') ?? [])]
 
   const { ref } = props
-  const setRefs = useCallback(
+  const mainRef = useCallback(
     (el: HTMLTextAreaElement | null) => {
-      textRef.current = el
+      mainEl.current = el
       if (typeof ref === 'function') ref(el)
       else if (ref) (ref as React.RefObject<HTMLTextAreaElement | null>).current = el
     },
     [ref],
   )
 
+  // A new addon takes the caret into its first field after it renders.
+  const focusAddon = useRef<number | null>(null)
+  useEffect(() => {
+    if (focusAddon.current === null) return
+    const el = root.current?.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-addon-id="${focusAddon.current}"] [data-field]`)
+    if (el) focusEl(el, 'end')
+    focusAddon.current = null
+  }, [addons])
+
+  // Local previews of pasted images go away with the composer.
+  const current = useRef(attachments)
+  useEffect(() => {
+    current.current = attachments
+  }, [attachments])
+  useEffect(() => () => current.current.forEach(revokePreview), [])
+
+  // Stable functions for the registry: they read state through setters only.
+  const upload = useCallback(
+    async (files: File[]) => {
+      const client = clientFor(accountId)
+      if (!client || files.length === 0) return
+      const added = files.map((file): Attachment => {
+        const image = file.type.startsWith('image/')
+        return { id: ++nextId, name: file.name, image, preview: image ? URL.createObjectURL(file) : undefined }
+      })
+      setAttachments((list) => [...list, ...added])
+      await Promise.all(
+        added.map(async (a, i) => {
+          try {
+            const result = await client.uploadFile(files[i])
+            setAttachments((list) => list.map((x) => (x.id === a.id ? { ...x, upload: result } : x)))
+          } catch (err) {
+            revokePreview(a)
+            setAttachments((list) => list.filter((x) => x.id !== a.id))
+            toast.error(`Upload of ${a.name} failed`, { description: err instanceof Error ? err.message : String(err) })
+          }
+        }),
+      )
+    },
+    [accountId],
+  )
+
+  const addAddon = useCallback((kind: string, state: unknown) => {
+    const id = ++nextId
+    focusAddon.current = id
+    setAddons((list) => [...list, { id, kind, state }])
+  }, [])
+
   const { columnKey } = props
   useEffect(() => {
     if (!columnKey) return
-    return registerComposer(columnKey, (text) =>
-      setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
-    )
-  }, [columnKey])
+    return registerComposer(columnKey, {
+      insert: (text) => setContent((c) => (c && !c.endsWith('\n') ? `${c}\n${text}` : c + text)),
+      quote: (q) => addAddon('reply', replyState(q)),
+      attach: (files) => void upload(files),
+    })
+  }, [columnKey, addAddon, upload])
 
   // The draft saves when typing pauses, and when the composer goes away
-  // (a view switch) with a save still waiting.
-  const unsaved = useRef<string | null>(null)
+  // (a view switch) with a save still waiting. Only finished uploads save.
+  const unsaved = useRef<{ content: string; attachments: DraftAttachment[]; addons: DraftAddon[] } | null>(null)
   useEffect(() => {
     if (!draftKey) return
-    unsaved.current = content
+    const next = { content, attachments: uploaded, addons: savedAddons }
+    unsaved.current = next
     const timer = setTimeout(() => {
-      updateDraft(accountId, draftKey, { content })
+      updateDraft(accountId, draftKey, next)
       unsaved.current = null
     }, DRAFT_SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [accountId, draftKey, content])
+  }, [accountId, draftKey, content, uploaded, savedAddons])
   useEffect(() => {
     if (!draftKey) return
     const pending = unsaved
     return () => {
-      if (pending.current !== null) updateDraft(accountId, draftKey, { content: pending.current })
+      if (pending.current !== null) updateDraft(accountId, draftKey, pending.current)
     }
   }, [accountId, draftKey])
 
   const { autoFocus } = props
   useEffect(() => {
-    const el = textRef.current
-    if (!autoFocus || !el) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    if (autoFocus && mainEl.current) focusEl(mainEl.current, 'end')
   }, [autoFocus])
 
-  // Grow with the content, up to a limit.
-  useEffect(() => {
-    const el = textRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
-  }, [content])
+  function removeAttachment(a: Attachment) {
+    revokePreview(a)
+    setAttachments((list) => list.filter((x) => x.id !== a.id))
+  }
 
-  /** Replaces `start..end` of the content with `text` and moves the caret after it. */
-  function replaceRange(start: number, end: number, text: string) {
-    setContent((c) => c.slice(0, start) + text + c.slice(end))
+  function updateAddon(id: number, update: (state: unknown) => unknown) {
+    setAddons((list) => list.map((a) => (a.id === id ? { ...a, state: update(a.state) } : a)))
+    // An edit in an addon counts as typing.
+    props.onInput?.('…')
+  }
+
+  /** Removes an addon. The caret goes to the first field after its card. */
+  function removeAddon(id: number) {
+    const card = root.current?.querySelector(`[data-addon-id="${id}"]`)
+    const next = card && fieldEls().find((f) => !card.contains(f) && card.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)
+    setAddons((list) => list.filter((a) => a.id !== id))
+    requestAnimationFrame(() => next && focusEl(next, 'start'))
+  }
+
+  /** Moves the card of an addon one place up or down. The caret stays where it is. */
+  function moveAddon(id: number, delta: -1 | 1, el: HTMLTextAreaElement | HTMLInputElement) {
+    const from = addons.findIndex((a) => a.id === id)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= addons.length) return
+    const caret = el.selectionStart ?? 0
+    setAddons((list) => arrayMove(list, from, to))
+    // A moved node can lose focus.
     requestAnimationFrame(() => {
-      const el = textRef.current
-      if (!el) return
       el.focus()
-      el.setSelectionRange(start + text.length, start + text.length)
+      el.setSelectionRange(caret, caret)
     })
   }
 
-  function accept(s: Suggestion) {
-    if (!ac.trigger) return
-    const caret = textRef.current?.selectionStart ?? content.length
-    replaceRange(ac.trigger.start, caret, s.insert)
-    ac.dismiss()
-  }
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
-  async function upload(files: File[]) {
-    const client = clientFor(accountId)
-    if (!client || files.length === 0) return
-    ac.dismiss()
-    setUploads((n) => n + files.length)
-    for (const file of files) {
-      const placeholder = `[Uploading ${file.name}…]()`
-      setContent((c) => (c && !c.endsWith('\n') && !c.endsWith(' ') ? `${c} ` : c) + placeholder)
-      try {
-        const { url, filename } = await client.uploadFile(file)
-        const link = `[${filename.replace(/[[\]]/g, '')}](${url})`
-        setContent((c) => c.replace(placeholder, link))
-      } catch (err) {
-        setContent((c) => c.replace(placeholder, ''))
-        toast.error(`Upload of ${file.name} failed`, { description: err instanceof Error ? err.message : String(err) })
-      } finally {
-        setUploads((n) => n - 1)
-      }
-    }
+  function onAddonDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return
+    setAddons((list) =>
+      arrayMove(
+        list,
+        list.findIndex((a) => a.id === active.id),
+        list.findIndex((a) => a.id === over.id),
+      ),
+    )
   }
 
   async function send() {
-    const text = content.trim()
-    if (!text || uploads > 0) return
+    if (messages.length === 0 || uploading) return
     if (props.keepOnSend) {
       try {
-        await props.onSend(text)
+        for (const m of messages) await props.onSend(m.text)
       } catch (err) {
         toast.error('Message not saved', { description: err instanceof Error ? err.message : String(err) })
       }
       return
     }
-    // The message shows at once as a local echo, so the composer clears at
-    // once too; a failed send puts the text back.
+    // Each message shows at once as a local echo, so the composer clears at
+    // once too; a failed send puts back the parts that did not go.
+    const typed = content.trim()
+    const sentAddons = addons
+    const sentAttachments = attachments
     setContent('')
+    setAddons([])
+    setAttachments([])
     props.onInput?.('')
+    requestAnimationFrame(() => mainEl.current?.focus())
+    let sent = 0
     try {
-      await props.onSend(text)
+      for (const m of messages) {
+        await props.onSend(m.text)
+        sent++
+      }
+      sentAttachments.forEach(revokePreview)
     } catch (err) {
-      setContent((c) => (c ? `${text}\n${c}` : text))
-      toast.error('Message not sent', { description: err instanceof Error ? err.message : String(err) })
+      const left = messages.slice(sent)
+      const ids = new Set(left.flatMap((m) => m.addonIds))
+      setAddons((list) => [...sentAddons.filter((a) => ids.has(a.id)), ...list])
+      if (left.some((m) => m.main)) {
+        setContent((c) => (c && typed ? `${typed}\n${c}` : c || typed))
+        setAttachments((list) => [...sentAttachments, ...list])
+      } else {
+        sentAttachments.forEach(revokePreview)
+      }
+      const title = sent > 0 ? `${sent} of ${messages.length} messages sent` : 'Message not sent'
+      toast.error(title, { description: err instanceof Error ? err.message : String(err) })
     }
   }
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (ac.items.length > 0) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        ac.move(e.key === 'ArrowDown' ? 1 : -1)
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        accept(ac.items[ac.index])
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        ac.dismiss()
-        return
-      }
-    }
+  /** Keys of a field that its editor or the suggestion list did not take. */
+  function onFieldKeyDown(e: FieldKeyEvent) {
+    const el = e.currentTarget
+    const start = el.selectionStart ?? 0
+    const end = el.selectionEnd ?? 0
+    const collapsed = start === end
+    const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
+    const card = el.closest<HTMLElement>('[data-addon-id]')
+    const fields = fieldEls()
+    const index = fields.indexOf(el)
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       void send()
@@ -203,20 +330,36 @@ export function Composer(props: {
         e.preventDefault()
         props.onEscape()
       } else {
-        e.currentTarget.blur()
+        el.blur()
       }
-    } else if (e.key === 'ArrowUp' && !content && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && props.onEditLast?.()) {
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && card) {
       e.preventDefault()
+      moveAddon(Number(card.dataset.addonId), e.key === 'ArrowUp' ? -1 : 1, el)
+    } else if (e.key === 'ArrowUp' && plain && collapsed && !el.value.slice(0, start).includes('\n')) {
+      // The first line: the caret goes to the field above, or Up edits the last message.
+      if (index > 0) {
+        e.preventDefault()
+        focusEl(fields[index - 1], 'end')
+      } else if (empty && props.onEditLast?.()) {
+        e.preventDefault()
+      }
+    } else if (e.key === 'ArrowDown' && plain && collapsed && !el.value.slice(end).includes('\n') && index < fields.length - 1) {
+      e.preventDefault()
+      focusEl(fields[index + 1], 'start')
     }
+  }
+
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) {
+    const files = [...e.clipboardData.files]
+    if (files.length === 0) return
+    e.preventDefault()
+    void upload(files)
   }
 
   return (
     <div className={cn('relative shrink-0 px-3 pb-3', props.className)}>
-      <div className="relative">
-      {ac.items.length > 0 && (
-        <SuggestionList items={ac.items} index={ac.index} onPick={accept} onHover={ac.setIndex} />
-      )}
       <div
+        ref={root}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
           e.preventDefault()
@@ -226,193 +369,198 @@ export function Composer(props: {
         onDrop={(e) => {
           setDragOver(false)
           if (!e.dataTransfer.files.length) return
+          // The column also takes drops: the prevented default tells it that this composer took the files.
           e.preventDefault()
           void upload([...e.dataTransfer.files])
         }}
-        className={cn(
-          'group/composer rounded-lg border bg-input/30 transition-colors focus-within:border-white/20 focus-within:bg-input/50',
-          dragOver && 'border-sky-400/60 bg-sky-400/5',
-        )}
+        // Each addon is a card of its own, above the card of the main field.
+        className="group/composer space-y-1.5"
       >
-        {props.topicInput && (
-          <input
-            ref={props.topicInput.ref}
-            value={props.topicInput.value}
-            onChange={(e) => props.topicInput!.onChange(e.target.value)}
-            onFocus={props.onFocus}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                textRef.current?.focus()
-              }
-            }}
-            placeholder="Topic"
-            spellCheck={false}
-            className="block w-full border-b border-white/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
-          />
-        )}
-        <div className="flex items-end">
-          <textarea
-            ref={setRefs}
-            data-composer
-            rows={1}
-            value={content}
-            onChange={(e) => {
-              setContent(e.target.value)
-              ac.update(e.target.value, e.target.selectionStart)
-              props.onInput?.(e.target.value)
-            }}
-            onSelect={(e) => ac.update(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onBlur={() => {
-              setTimeout(ac.dismiss, 100)
-              props.onInput?.('')
-            }}
-            onFocus={props.onFocus}
-            onKeyDown={onKeyDown}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files]
-              if (files.length === 0) return
-              e.preventDefault()
-              void upload(files)
-            }}
-            placeholder={props.placeholder}
-            className="block max-h-[220px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[0.8125rem] leading-5 outline-none select-text placeholder:text-muted-foreground/70"
-          />
-          <button
-            type="button"
-            aria-label="Attach files"
-            title="Attach files"
-            onClick={() => fileRef.current?.click()}
-            className={cn(
-              'm-1 rounded-md p-1.5 text-muted-foreground transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground',
-              !mobile && 'opacity-0',
-            )}
-          >
-            <Paperclip className="size-3.5" />
-          </button>
-          {mobile && (
-            <button
-              type="button"
-              aria-label="Send"
-              // Keep the keyboard open: the press must not take focus from the text field.
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => void send()}
-              disabled={!content.trim() || uploads > 0}
-              className="m-1 ml-0 rounded-full bg-foreground p-1.5 text-background transition-opacity disabled:opacity-30"
-            >
-              <ArrowUp className="size-4" />
-            </button>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[verticalOnly]} onDragEnd={onAddonDragEnd}>
+          <SortableContext items={addons.map((a) => a.id)} strategy={verticalListSortingStrategy}>
+            {addons.map((a) => {
+              const kind = addonKind(a.kind)!
+              return (
+                <AddonCard key={a.id} id={a.id} label={kind.label} onRemove={() => removeAddon(a.id)}>
+                  <kind.Editor
+                    accountId={accountId}
+                    state={a.state}
+                    onChange={(update) => updateAddon(a.id, update)}
+                    onRemove={() => removeAddon(a.id)}
+                    onFieldKeyDown={onFieldKeyDown}
+                    onPaste={onPaste}
+                    onFocus={props.onFocus}
+                  />
+                </AddonCard>
+              )
+            })}
+          </SortableContext>
+        </DndContext>
+        <div className={cn(CARD, dragOver && 'border-sky-400/60 bg-sky-400/5')}>
+          {props.topicInput && (
+            <input
+              ref={props.topicInput.ref}
+              value={props.topicInput.value}
+              onChange={(e) => props.topicInput!.onChange(e.target.value)}
+              onFocus={props.onFocus}
+              onKeyDown={(e) => {
+                const first = fieldEls()[0]
+                if (e.key === 'Enter' && first) {
+                  e.preventDefault()
+                  focusEl(first, 'end')
+                }
+              }}
+              placeholder="Topic"
+              spellCheck={false}
+              className="block w-full border-b border-foreground/5 bg-transparent px-3 pt-2 pb-1.5 text-[0.75rem] font-medium outline-none placeholder:text-muted-foreground/70"
+            />
           )}
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              void upload([...(e.target.files ?? [])])
-              e.target.value = ''
-            }}
-          />
+          <div className="flex items-end">
+            <ComposerField
+              accountId={accountId}
+              inputRef={mainRef}
+              mainField
+              value={content}
+              onChange={(text) => {
+                setContent(text)
+                props.onInput?.(text)
+              }}
+              onKeyDown={onFieldKeyDown}
+              onPaste={onPaste}
+              onFocus={props.onFocus}
+              onBlur={() => props.onInput?.('')}
+              placeholder={addons.length > 0 ? 'Add a message' : props.placeholder}
+            />
+            <div className="m-1 flex shrink-0 items-center gap-0.5">
+              {!props.keepOnSend && <AddonMenu hidden={!mobile} onPick={(k) => addAddon(k.kind, k.create!())} />}
+              <button
+                type="button"
+                aria-label="Attach files"
+                title="Attach files"
+                onClick={() => fileRef.current?.click()}
+                className={cn(TOOL_BUTTON, !mobile && 'opacity-0')}
+              >
+                <Paperclip className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={props.keepOnSend ? 'Save' : 'Send'}
+                title={props.keepOnSend ? 'Save' : 'Send'}
+                // Keep the keyboard open: the press must not take focus from the text field.
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => void send()}
+                disabled={messages.length === 0 || uploading}
+                className="rounded-md p-1.5 text-muted-foreground/40 transition-colors enabled:bg-foreground enabled:text-background enabled:hover:bg-foreground/85"
+              >
+                <SendHorizontal className="size-3.5" />
+              </button>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                void upload([...(e.target.files ?? [])])
+                e.target.value = ''
+              }}
+            />
+          </div>
+          {attachments.length > 0 && <AttachmentTray accountId={accountId} attachments={attachments} onRemove={removeAttachment} />}
         </div>
-        {uploads > 0 && <div className="px-3 pb-1.5 text-[0.6875rem] text-muted-foreground">Uploading…</div>}
-      </div>
       </div>
     </div>
   )
 }
 
-function useAutocomplete(accountId: string) {
-  const [trigger, setTrigger] = useState<ReturnType<typeof findTrigger>>(null)
-  const [items, setItems] = useState<Suggestion[]>([])
-  const [index, setIndex] = useState(0)
-  const realmUrl = useApp((s) => s.accounts.find((a) => a.id === accountId)?.realmUrl ?? '')
-  // Emoji results arrive late; a newer request makes older results stale.
-  const request = useRef(0)
+/** One card of the composer: an addon, or the main field. */
+const CARD = 'rounded-lg border bg-input/30 transition-colors focus-within:border-foreground/20 focus-within:bg-input/50'
 
-  const apply = useCallback((list: Suggestion[]) => {
-    setItems(list)
-    setIndex(0)
-  }, [])
+/** A button beside the main field. A hidden one shows when the composer has the pointer or the caret. */
+const TOOL_BUTTON =
+  'rounded-md p-1.5 text-muted-foreground transition-opacity group-focus-within/composer:opacity-100 group-hover/composer:opacity-100 hover:bg-accent hover:text-foreground data-[state=open]:opacity-100'
 
-  const update = useCallback(
-    (text: string, caret: number) => {
-      const t = findTrigger(text, caret)
-      const id = ++request.current
-      setTrigger(t)
-      const session = useApp.getState().sessions[accountId]
-      if (!t || !session) return apply([])
-      if (t.trigger === '@') apply(userSuggestions(session, t.query, realmUrl))
-      else if (t.trigger === '#') apply(channelSuggestions(session, t.query))
-      else if (t.trigger === '>') {
-        const streamId = resolveChannel(session, t.channel ?? '')
-        if (streamId === null) return apply([])
-        apply(topicSuggestions(session, streamId, t.query))
-        // A channel not opened yet has no topic list: load it, then suggest again.
-        if (!session.topics[streamId]?.list.length) {
-          void ensureTopics(accountId, streamId).then(() => {
-            const fresh = useApp.getState().sessions[accountId]
-            if (id === request.current && fresh) apply(topicSuggestions(fresh, streamId, t.query))
-          })
-        }
-      } else
-        void emojiSuggestions(accountId, t.query).then((list) => {
-          if (id === request.current) apply(list)
-        })
-    },
-    [accountId, realmUrl, apply],
-  )
-
-  const dismiss = useCallback(() => {
-    request.current++
-    setTrigger(null)
-    setItems([])
-  }, [])
-
-  return {
-    trigger,
-    items,
-    index,
-    setIndex,
-    update,
-    dismiss,
-    move: (delta: number) => setIndex((i) => (i + delta + items.length) % items.length),
-  }
+/** Puts the caret in a field, at its start or its end. */
+function focusEl(el: HTMLTextAreaElement | HTMLInputElement, at: 'start' | 'end') {
+  el.focus()
+  const pos = at === 'start' ? 0 : el.value.length
+  el.setSelectionRange(pos, pos)
 }
 
-function SuggestionList(props: {
-  items: Suggestion[]
-  index: number
-  onPick: (s: Suggestion) => void
-  onHover: (i: number) => void
-}) {
+/** The + button: a list of the addons that the user can add. */
+function AddonMenu(props: { hidden: boolean; onPick: (kind: AddonKind) => void }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="absolute inset-x-0 bottom-full z-30 mb-1 overflow-hidden rounded-lg border bg-popover p-1 shadow-xl animate-in fade-in-0 slide-in-from-bottom-1">
-      {props.items.map((s, i) => (
-        <button
-          key={s.key}
-          type="button"
-          // Keep focus in the textarea.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => props.onPick(s)}
-          onMouseEnter={() => props.onHover(i)}
-          className={cn(
-            'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[0.8125rem]',
-            i === props.index && 'bg-accent',
-          )}
-        >
-          <span className="flex size-5 shrink-0 items-center justify-center text-[0.875rem]" style={{ color: s.color }}>
-            {s.image ? (
-              <img src={s.image} alt="" className="size-5 rounded object-cover" />
-            ) : s.icon === 'topic' ? (
-              <LineSquiggle className="size-4" />
-            ) : (
-              s.glyph
-            )}
-          </span>
-          <span className="truncate">{s.label}</span>
-          {s.detail && <span className="ml-auto truncate text-xs text-muted-foreground">{s.detail}</span>}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="Add a poll or list" title="Add a poll or list" className={cn(TOOL_BUTTON, props.hidden && 'opacity-0')}>
+          <Plus className="size-3.5" />
         </button>
-      ))}
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        className="w-60 p-1"
+        // The new addon takes the caret; the trigger must not take it back.
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        {ADDONS.filter((k) => k.create).map((k) => (
+          <button
+            key={k.kind}
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              props.onPick(k)
+            }}
+            className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent"
+          >
+            <k.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0">
+              <span className="block text-[0.8125rem]">{k.label}</span>
+              <span className="block text-[0.6875rem] text-muted-foreground">{k.description}</span>
+            </span>
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The card of an addon: a grip that drags it among the other cards, and a ✕ that removes it. */
+function AddonCard(props: { id: number; label: string; onRemove: () => void; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: props.id })
+  return (
+    <div
+      ref={setNodeRef}
+      data-addon-id={props.id}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(CARD, 'relative flex py-2 pr-8', isDragging && 'z-10 shadow-lg')}
+    >
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        aria-label={`Move ${props.label.toLowerCase()}`}
+        {...attributes}
+        {...listeners}
+        className="flex w-6 shrink-0 cursor-grab touch-none justify-center self-start pt-0.5 text-muted-foreground/50 hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVertical className="size-3" />
+      </button>
+      <div className="min-w-0 flex-1">{props.children}</div>
+      <button
+        type="button"
+        aria-label={`Remove ${props.label.toLowerCase()}`}
+        // Keep focus in the text field.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={props.onRemove}
+        className="absolute top-1.5 right-1.5 rounded p-0.5 text-muted-foreground hover:text-foreground"
+      >
+        <X className="size-3" />
+      </button>
     </div>
   )
+}
+
+function revokePreview(a: Attachment) {
+  if (a.preview) URL.revokeObjectURL(a.preview)
 }

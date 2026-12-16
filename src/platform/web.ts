@@ -39,6 +39,7 @@ export const platform: Platform = {
     if (count > 0) void navigator.setAppBadge?.(count).catch(() => {})
     else void navigator.clearAppBadge?.().catch(() => {})
   },
+  setWindowTheme: () => {},
   openUrl: (url) => void window.open(url, '_blank', 'noopener,noreferrer'),
   // Uploads come without CORS headers, so the page cannot read their bytes to
   // save them. The new tab shows the file, where the browser can save it.

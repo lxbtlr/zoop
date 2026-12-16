@@ -247,7 +247,7 @@ function Columns(props: { account: Account; view: ViewKey; streamName?: string }
           {entries.map((entry, i) => (
             <div key={entry.key} className="contents">
               {/* The boundary between pinned and recent columns. */}
-              {i === pinnedCount && pinnedCount > 0 && <div className="w-1 shrink-0 bg-white/[0.06]" />}
+              {i === pinnedCount && pinnedCount > 0 && <div className="w-1 shrink-0 bg-foreground/[0.06]" />}
               <StripColumn
                 account={account}
                 entry={entry}

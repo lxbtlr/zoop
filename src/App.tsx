@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ContextMenuHost } from '@/components/ContextMenuHost'
+import { SelectionReply } from '@/components/SelectionReply'
 import { DialogHost } from '@/components/dialogs/DialogHost'
 import { ImageViewer } from '@/components/ImageViewer'
 import { PanelHost } from '@/components/panels/PanelHost'
@@ -9,9 +10,11 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useKeybinds } from '@/hooks/useKeybinds'
 import { useTextScale } from '@/lib/text-scale'
+import { useResolvedTheme, useTheme } from '@/lib/theme'
 import { useTypeToFocus } from '@/hooks/useTypeToFocus'
 import { promptForNotifications } from '@/lib/notification-prompt'
 import { startBadge } from '@/lib/notifications'
+import { primeSounds } from '@/lib/sounds'
 import { boot } from '@/state/actions'
 import { useActiveAccount, useApp } from '@/state/store'
 
@@ -28,12 +31,15 @@ export default function App() {
     })
   }, [])
   useEffect(startBadge, [])
+  useEffect(primeSounds, [])
   const signedIn = !!account
   useEffect(() => {
     if (signedIn) void promptForNotifications()
   }, [signedIn])
   useKeybinds()
   useTextScale()
+  useTheme()
+  const theme = useResolvedTheme()
   useTypeToFocus()
 
   return (
@@ -56,10 +62,11 @@ export default function App() {
         <AppShell account={account} />
       )}
       <ContextMenuHost />
+      <SelectionReply />
       <DialogHost />
       <PanelHost />
       <ImageViewer />
-      <Toaster theme="dark" position="bottom-right" />
+      <Toaster theme={theme} position="bottom-right" />
     </TooltipProvider>
   )
 }

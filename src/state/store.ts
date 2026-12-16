@@ -18,6 +18,13 @@ import type {
   VisibilityPolicy,
 } from '@/zulip/types'
 
+/** The default quick reactions, by Zulip emoji name. Settings can change them. */
+export const DEFAULT_QUICK_REACTIONS = ['+1', 'tada', 'heart', 'joy', 'eyes']
+
+/** When a new message clicks: always, in the active view, or never. */
+export type SoundSetting = 'all' | 'view' | 'off'
+export const SOUND_SETTINGS: SoundSetting[] = ['all', 'view', 'off']
+
 /** A signed-in identity on one Zulip server. Persisted, without the API key. */
 export type Account = {
   id: string
@@ -97,8 +104,16 @@ export type Session = {
   realmEmoji: Record<string, RealmEmoji>
   /** URL of Zulip's Unicode emoji table. */
   emojiDataUrl: string | null
-  /** Message edit and delete rules of the organization. */
-  realm: { allowEditing: boolean; editLimitSeconds: number | null; deleteLimitSeconds: number | null }
+  /** Message edit, delete and move rules of the organization. Null: no time limit. */
+  realm: {
+    allowEditing: boolean
+    editLimitSeconds: number | null
+    deleteLimitSeconds: number | null
+    /** Time limit to move a message to another topic. Administrators and moderators have no limit. */
+    moveTopicLimitSeconds: number | null
+    /** Time limit to move a message to another channel. Administrators and moderators have no limit. */
+    moveChannelLimitSeconds: number | null
+  }
   /** The user's role in the organization. */
   role: { owner: boolean; admin: boolean; moderator: boolean; guest: boolean }
   /** User groups, system groups included, by id. */
@@ -151,8 +166,20 @@ export type Session = {
 
 export type MessageDensity = 'default' | 'compact' | 'bubbles'
 
-/** An unsent message. `topic` belongs to a draft of a new topic. */
-export type Draft = { content: string; topic?: string }
+/** Light or dark colors. System: the same as the operating system. */
+export type ThemeSetting = 'system' | 'light' | 'dark'
+
+/** A file uploaded for an unsent message. Its link goes into the message when it sends. */
+export type DraftAttachment = { url: string; filename: string }
+
+/** A quoted message in a composer. `markdown` is the quote as it goes into the message. */
+export type Quote = { messageId: number; sender: string; excerpt: string; markdown: string }
+
+/** An addon card of an unsent message: a reply, a poll, a to-do list. `kind` names its kind in the composer's addons. */
+export type DraftAddon = { kind: string; state: unknown }
+
+/** An unsent message. `topic` belongs to a draft of a new topic. `addons` are in card order. */
+export type Draft = { content: string; topic?: string; attachments?: DraftAttachment[]; addons?: DraftAddon[] }
 
 export type OrgSettings = {
   topicsPolicy: 'allow_empty_topic' | 'disable_empty_topic'
@@ -186,10 +213,16 @@ export type AppState = {
    * messages. Bubbles: chat bubbles, the user's own on the right.
    */
   messageDensity: MessageDensity
-  /** The set of keyboard shortcuts the user started from (see keybinds.ts). */
+  /** The base set of keyboard shortcuts. */
   keybindProfile: KeybindProfile
-  /** Commands whose keys the user changed, with their keys. An empty list unbinds. */
+  /** Custom shortcuts by command. An empty list removes all shortcuts for the command. */
   keybindOverrides: Partial<Record<CommandId, Chord[]>>
+  /** Light or dark colors (see theme.ts). */
+  theme: ThemeSetting
+  /** Emoji names for one-click reactions at the top of a message's menu. */
+  quickReactions: string[]
+  /** When a new message clicks (see sounds.ts). */
+  messageSounds: SoundSetting
   /** Unsent messages, by account id, then by draft key (see drafts.ts). */
   drafts: Record<string, Record<string, Draft>>
   /** Collapsed sidebar sections, by account id. */
@@ -217,7 +250,7 @@ export const emptySession = (): Session => ({
   folders: [],
   realmEmoji: {},
   emojiDataUrl: null,
-  realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null },
+  realm: { allowEditing: true, editLimitSeconds: null, deleteLimitSeconds: null, moveTopicLimitSeconds: null, moveChannelLimitSeconds: null },
   role: { owner: false, admin: false, moderator: false, guest: false },
   groups: {},
   defaultStreams: [],
@@ -285,6 +318,9 @@ export const useApp = create<AppState>()(
     messageDensity: 'default',
     keybindProfile: 'zoop',
     keybindOverrides: {},
+    theme: 'system',
+    quickReactions: DEFAULT_QUICK_REACTIONS,
+    messageSounds: 'view',
     collapsedSections: {},
     focusedColumn: {},
     draftOpen: {},

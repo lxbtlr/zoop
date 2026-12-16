@@ -4,6 +4,7 @@ import { Bell, BellOff, ChevronsLeft, EyeOff, Pin, PinOff } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { focusColumnComposer, registerColumn } from '@/lib/column-focus'
+import { attachToComposer } from '@/lib/composer-registry'
 import { TypingNotifier } from '@/lib/typing'
 import { cn } from '@/lib/utils'
 import {
@@ -23,9 +24,12 @@ import type { StripEntry } from '@/state/strip'
 import { canEdit, isOwn } from '@/state/message-ops'
 import { useApp, type Account } from '@/state/store'
 import { startEdit } from '@/lib/message-edit'
+import { useMessageSelect } from '@/lib/message-select'
 import { PresenceDot } from '@/components/shell/Presence'
+import { TypingDots } from '@/components/TypingDots'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { SelectionBar } from './SelectionBar'
 import { TopicSwitcher } from './TopicSwitcher'
 
 export const COLUMN_WIDTH = 440
@@ -85,12 +89,12 @@ function CollapsedTab(props: Props & { dragProps: DragProps }) {
       {...props.dragProps}
       onClick={() => setCollapsed(account.id, entry.key, false)}
       title={`Expand ${entry.title || 'general chat'}`}
-      className="flex h-full flex-col items-center gap-2 border-r py-3 text-muted-foreground hover:bg-white/[0.03] hover:text-foreground"
+      className="flex h-full flex-col items-center gap-2 border-r py-3 text-muted-foreground hover:bg-foreground/[0.03] hover:text-foreground"
       style={{ width: TAB_WIDTH }}
     >
       {entry.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
       {entry.unread > 0 && (
-        <span className="rounded-full bg-sky-500/15 px-1 text-[0.625rem] font-medium text-sky-300 tabular-nums">
+        <span className="rounded-full bg-sky-500/15 px-1 text-[0.625rem] font-medium text-info tabular-nums">
           {entry.unread}
         </span>
       )}
@@ -124,9 +128,17 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
     spec.kind === 'stream' ? (s.sessions[accountId]?.userTopics[spec.streamId]?.[entry.key] ?? 0) : 0,
   )
 
+  // The selected messages, while this column has the selection.
+  const selected = useMessageSelect((s) =>
+    s.current?.accountId === accountId && s.current.narrowKey === key ? s.current.ids : null,
+  )
+
   const rootRef = useRef<HTMLElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const seen = useSeen(rootRef, props.scrollRoot)
+  const isFeed = spec.kind === 'feed'
+  // Feed columns have no composer, so they take no files.
+  const fileDrop = useFileDrop(entry.key, !isFeed)
 
   useEffect(() => {
     if (!rootRef.current) return
@@ -162,7 +174,6 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
   }, [accountId, key])
   const onFocus = useCallback(() => focusColumn(accountId, entry.key), [accountId, entry.key])
   const title = entry.title || 'general chat'
-  const isFeed = spec.kind === 'feed'
   // Typing: who else types here, and this user's own notifications.
   const convKey =
     spec.kind === 'dm' ? dmConvKey(spec.userIds) : spec.kind === 'stream' && spec.topic !== undefined ? topicConvKey(spec.streamId, spec.topic) : ''
@@ -188,6 +199,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
     <section
       ref={rootRef}
       onPointerDownCapture={onFocus}
+      {...fileDrop.handlers}
       className={cn(
         'relative flex h-full flex-col bg-background transition-colors',
         !props.focusLayout && 'border-r',
@@ -199,6 +211,11 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         className={cn('absolute inset-x-0 top-0 z-10 h-[2px] transition-opacity', focused ? 'opacity-100' : 'opacity-0')}
         style={{ backgroundColor: props.color ?? 'var(--ring)' }}
       />
+      {fileDrop.over && (
+        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-sky-400/60 bg-sky-400/10 text-[0.8125rem] font-medium text-info">
+          Drop to attach
+        </div>
+      )}
 
       <header
         // In the column layout the header is the drag handle; it is not a
@@ -234,7 +251,7 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
           )}
         </span>
         {entry.unread > 0 && (
-          <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-sky-300 tabular-nums">
+          <span className="rounded-full bg-sky-500/15 px-1.5 text-[0.6875rem] font-medium text-info tabular-nums">
             {entry.unread}
           </span>
         )}
@@ -278,10 +295,19 @@ function ExpandedColumn(props: Props & { dragProps: DragProps; setHandleRef: (el
         feed={isFeed ? { highlight: spec.kind === 'feed' && spec.feed.startsWith('search:'), onOpen: openConversation } : undefined}
       />
 
+      {selected && (
+        <SelectionBar
+          accountId={accountId}
+          narrowKey={key}
+          ids={selected}
+          className={cn('pb-0', props.focusLayout && FOCUS_PADDING)}
+        />
+      )}
       {!isFeed && (
         <Composer
-          // The typing line below gives the space under the composer.
-          className={cn('pb-0', props.focusLayout && FOCUS_PADDING)}
+          // The typing line below gives the space under the composer. During a
+          // selection the composer hides, and keeps its text, cards and files.
+          className={cn('pb-0', props.focusLayout && FOCUS_PADDING, selected && 'hidden')}
           onInput={(text) => notifier?.input(text.trim() !== '')}
           accountId={accountId}
           columnKey={entry.key}
@@ -329,11 +355,7 @@ function TypingLine({ accountId, convKey, className }: { accountId: string; conv
     >
       {text && (
         <>
-          <span className="flex gap-0.5" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="size-1 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
-            ))}
-          </span>
+          <TypingDots />
           {text}
         </>
       )}
@@ -384,4 +406,40 @@ function useSeen(ref: React.RefObject<HTMLElement | null>, root: HTMLElement | n
     return () => observer.disconnect()
   }, [ref, root, seen])
   return seen
+}
+
+/**
+ * Files dropped anywhere on a column attach to its composer. Drag events fire
+ * on each child the pointer crosses, so a depth count tells when the drag leaves.
+ */
+function useFileDrop(columnKey: string, enabled: boolean) {
+  const [over, setOver] = useState(false)
+  const depth = useRef(0)
+  const hasFiles = (e: React.DragEvent) => enabled && e.dataTransfer.types.includes('Files')
+  const handlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      depth.current++
+      setOver(true)
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      depth.current = Math.max(0, depth.current - 1)
+      if (depth.current === 0) setOver(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      depth.current = 0
+      setOver(false)
+      // A composer that takes the drop itself prevents the default.
+      if (!enabled || e.defaultPrevented || !e.dataTransfer.files.length) return
+      e.preventDefault()
+      if (attachToComposer(columnKey, [...e.dataTransfer.files])) focusColumnComposer(columnKey)
+    },
+  }
+  return { over, handlers }
 }

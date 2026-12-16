@@ -42,6 +42,8 @@ import {
   setApp,
   streamUnread,
   streamView,
+  topicName,
+  topicPolicy,
   useApp,
   useSession,
   type Account,
@@ -51,6 +53,9 @@ import {
 import { FIXED_VIEWS, viewMeta } from '@/lib/view-meta'
 import { channelGroups } from '@/state/subscriptions'
 import type { Subscription } from '@/zulip/types'
+import { TypingDots } from '@/components/TypingDots'
+import { useChannelTyping, useTyping } from '@/hooks/useTyping'
+import { dmConvKey, topicConvKey } from '@/state/narrow'
 import { RealmIcon, UserAvatar } from './Identity'
 import { PresenceDot, StatusEmoji } from './Presence'
 
@@ -349,7 +354,10 @@ function DmSection(props: { account: Account; session: Session; collapsed: boole
             )}
             <span className="truncate">{dmTitle(session, c.userIds)}</span>
             {other && <StatusEmoji accountId={account.id} userId={other.user_id} />}
-            {unread > 0 && <span className={cn('ml-auto text-xs tabular-nums', UNREAD_COUNT)}>{unread}</span>}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              <RowTyping accountId={account.id} convKey={dmConvKey(c.userIds)} />
+              {unread > 0 && <span className={cn('text-xs tabular-nums', UNREAD_COUNT)}>{unread}</span>}
+            </span>
           </button>
         )
       })}
@@ -434,7 +442,8 @@ const EXPAND_MS = 200
 
 /**
  * A channel in the sidebar. The selected channel's highlight is a block that
- * grows to hold the channel's topics, as if the row opens up.
+ * grows to hold the channel's topics, as if the row opens up. A channel that is
+ * not selected opens to show only its topics with unread messages.
  */
 function ChannelRow(props: {
   accountId: string
@@ -446,18 +455,22 @@ function ChannelRow(props: {
   const { sub, unread, active } = props
   const Icon = sub.invite_only ? Lock : Hash
   const showUnread = unread > 0 && !sub.is_muted
+  const open = active || showUnread
 
   // The topic list stays rendered while it closes, so the close animates too.
-  const [rendered, setRendered] = useState(active)
-  if (active && !rendered) setRendered(true)
+  const [rendered, setRendered] = useState(open)
+  if (open && !rendered) setRendered(true)
   useEffect(() => {
-    if (active || !rendered) return
+    if (open || !rendered) return
     const t = setTimeout(() => setRendered(false), EXPAND_MS)
     return () => clearTimeout(t)
-  }, [active, rendered])
+  }, [open, rendered])
 
   return (
-    <div className={cn('rounded-md transition-colors', active && 'bg-foreground/10')} style={{ transitionDuration: `${EXPAND_MS}ms` }}>
+    <div
+      className={cn('rounded-md transition-colors', active && 'bg-foreground/10', !active && showUnread && UNREAD_BLOCK)}
+      style={{ transitionDuration: `${EXPAND_MS}ms` }}
+    >
       <button
         onClick={props.onClick}
         // Resting the pointer on a channel loads its topics before the click.
@@ -470,20 +483,28 @@ function ChannelRow(props: {
           active && 'font-medium text-foreground',
           showUnread && 'font-medium text-foreground',
           // An open channel shows its unread topics in gold instead.
-          showUnread && !active && UNREAD_ROW,
+          showUnread && !active && UNREAD_IN_BLOCK,
           sub.is_muted && 'opacity-50',
         )}
       >
         <Icon className="size-4 shrink-0" style={{ color: sub.color }} strokeWidth={2} />
         <span className="truncate">{sub.name}</span>
-        {showUnread && <span className={cn('ml-auto text-xs tabular-nums', active ? 'text-muted-foreground' : UNREAD_COUNT)}>{unread}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {!sub.is_muted && <ChannelTyping accountId={props.accountId} streamId={sub.stream_id} />}
+          {showUnread && <span className={cn('text-xs tabular-nums', active ? 'text-muted-foreground' : UNREAD_COUNT)}>{unread}</span>}
+        </span>
       </button>
       <div
-        className={cn('grid transition-[grid-template-rows] ease-out', active ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
+        className={cn('grid transition-[grid-template-rows] ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}
         style={{ transitionDuration: `${EXPAND_MS}ms` }}
       >
         <div className="min-h-0 overflow-hidden">
-          {rendered && <ChannelTopics accountId={props.accountId} streamId={sub.stream_id} />}
+          {rendered &&
+            (active ? (
+              <ChannelTopics accountId={props.accountId} streamId={sub.stream_id} />
+            ) : (
+              <UnreadTopics accountId={props.accountId} streamId={sub.stream_id} />
+            ))}
         </div>
       </div>
     </div>
@@ -493,9 +514,13 @@ function ChannelRow(props: {
 const NO_PREFS = emptyPrefs()
 
 /** A sidebar row with unread messages: a gold tint. The selected row keeps its own color. */
-const UNREAD_ROW = 'bg-amber-400/10 text-amber-50 hover:bg-amber-400/15'
+const UNREAD_ROW = 'bg-unread text-attention-strong hover:bg-unread-hover'
+/** A channel that is not selected and its unread topics: one gold block, as the selected channel has one gray block. */
+const UNREAD_BLOCK = 'bg-unread'
+/** A row inside the gold block. */
+const UNREAD_IN_BLOCK = 'text-attention-strong hover:bg-unread-hover-inner'
 /** The unread count on a gold row. */
-const UNREAD_COUNT = 'text-amber-200/80'
+const UNREAD_COUNT = 'text-attention/80'
 
 /** Rows of the full topic list that render at a time. */
 const TOPIC_BATCH = 100
@@ -556,31 +581,7 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
   return (
     <div className="space-y-px pb-1 max-md:space-y-0.5">
       {entries.map((e) => (
-        <button
-          key={e.key}
-          onClick={() => open(e.key)}
-          data-ctx="column"
-          data-column-key={e.key}
-          className={cn(
-            // Relative: the selection mark below is placed in the row, so it scrolls with it.
-            'relative flex h-6 w-full max-md:h-8 max-md:text-[0.875rem] items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
-            e.key === focusedKey && 'text-foreground',
-            e.unread > 0 && 'font-medium text-foreground',
-            e.unread > 0 && e.key !== focusedKey && UNREAD_ROW,
-          )}
-        >
-          {e.key === focusedKey && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
-          {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
-          <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
-            {e.unread > 0 && <span className={UNREAD_COUNT}>{e.unread}</span>}
-            {session.messages[e.maxId] && (
-              <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
-                {timeAgo(session.messages[e.maxId].timestamp, now)}
-              </span>
-            )}
-          </span>
-        </button>
+        <TopicRow key={e.key} accountId={accountId} streamId={streamId} entry={e} session={session} focused={e.key === focusedKey} now={now} onClick={() => open(e.key)} />
       ))}
       {showAll && limit < all.length && <div ref={sentinel} className="h-px" />}
       {more > 0 && (
@@ -597,6 +598,94 @@ function ChannelTopics({ accountId, streamId }: { accountId: string; streamId: n
       )}
     </div>
   )
+}
+
+/** The topics of a channel that is not selected and that have unread messages, newest first. */
+function UnreadTopics({ accountId, streamId }: { accountId: string; streamId: number }) {
+  const session = useApp((s) => s.sessions[accountId])
+  const now = useNow(60_000)
+
+  const entries = useMemo(() => {
+    const out: { key: string; title: string; maxId: number; unread: number }[] = []
+    for (const [key, ids] of Object.entries(session?.unread[streamId] ?? {})) {
+      // Muted topics do not count as unread, as in Zulip.
+      if (ids.length === 0 || topicPolicy(session, streamId, key) === 1) continue
+      out.push({ key, title: topicName(session, streamId, key), maxId: Math.max(...ids), unread: ids.length })
+    }
+    return out.sort((a, b) => b.maxId - a.maxId)
+  }, [session, streamId])
+
+  const open = (key: string) => {
+    selectView(accountId, streamView(streamId))
+    revealColumn(accountId, key)
+    closeDrawer()
+    requestAnimationFrame(() => focusColumnComposer(key))
+  }
+
+  if (!session || entries.length === 0) return null
+  return (
+    <div className="space-y-px pb-1 max-md:space-y-0.5">
+      {entries.map((e) => (
+        <TopicRow key={e.key} accountId={accountId} streamId={streamId} entry={e} session={session} focused={false} inBlock now={now} onClick={() => open(e.key)} />
+      ))}
+    </div>
+  )
+}
+
+/** A topic under a channel in the sidebar, with its unread count and the age of its newest message. */
+function TopicRow(props: {
+  accountId: string
+  streamId: number
+  entry: { key: string; title: string; maxId: number; unread: number; pinned?: boolean }
+  session: Session
+  focused: boolean
+  /** The row is inside a gold block, so it does not show its own tint. */
+  inBlock?: boolean
+  now: number
+  onClick: () => void
+}) {
+  const { entry: e, session, focused, now } = props
+  return (
+    <button
+      onClick={props.onClick}
+      data-ctx="column"
+      data-column-key={e.key}
+      className={cn(
+        // Relative: the selection mark below is placed in the row, so it scrolls with it.
+        'relative flex h-6 w-full max-md:h-8 max-md:text-[0.875rem] items-center gap-1.5 rounded-md pr-2 pl-8 text-left text-[0.78125rem] text-muted-foreground transition-colors hover:text-foreground',
+        focused && 'text-foreground',
+        e.unread > 0 && 'font-medium text-foreground',
+        e.unread > 0 && !focused && (props.inBlock ? UNREAD_IN_BLOCK : UNREAD_ROW),
+      )}
+    >
+      {focused && <span className="absolute -ml-3.5 h-3.5 w-0.5 rounded-full bg-foreground/60" />}
+      {e.pinned && <Pin className="size-3 shrink-0 -rotate-45" />}
+      <span className={cn('truncate', e.title === '' && 'italic')}>{e.title || 'general chat'}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[0.6875rem] tabular-nums">
+        {topicPolicy(session, props.streamId, e.key) !== 1 && (
+          <RowTyping accountId={props.accountId} convKey={topicConvKey(props.streamId, e.key)} />
+        )}
+        {e.unread > 0 && <span className={UNREAD_COUNT}>{e.unread}</span>}
+        {session.messages[e.maxId] && (
+          <span className="font-normal text-muted-foreground/60" title={new Date(session.messages[e.maxId].timestamp * 1000).toLocaleString()}>
+            {timeAgo(session.messages[e.maxId].timestamp, now)}
+          </span>
+        )}
+      </span>
+    </button>
+  )
+}
+
+/** Dots at the end of a sidebar row while someone types in its conversation. */
+function RowTyping({ accountId, convKey }: { accountId: string; convKey: string }) {
+  const typing = useTyping(accountId, convKey)
+  return typing ? <TypingDots className="text-muted-foreground" /> : null
+}
+
+/** Dots at the end of a channel row while someone types in one of its unmuted topics. */
+function ChannelTyping({ accountId, streamId }: { accountId: string; streamId: number }) {
+  const typing = useChannelTyping(accountId, streamId)
+  return typing ? <TypingDots className="text-muted-foreground" /> : null
 }
 
 function SidebarFooter({ account, session }: { account: Account; session: Session | undefined }) {

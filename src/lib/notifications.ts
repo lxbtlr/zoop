@@ -5,6 +5,13 @@ import type { Message } from '@/zulip/types'
 
 type Decision = { desktop: boolean; sound: boolean }
 
+/** True for a message of a muted topic, or of a muted channel in a topic that is not unmuted or followed. */
+export function isMuted(session: Session, m: Message): boolean {
+  if (m.type !== 'stream' || m.stream_id === undefined) return false
+  const policy = topicPolicy(session, m.stream_id, topicKey(m.subject))
+  return policy === 1 || (!!session.subscriptions[m.stream_id]?.is_muted && policy !== 2 && policy !== 3)
+}
+
 /** Whether a message notifies, by the same rules as the Zulip web app. */
 function decide(session: Session, m: Message): Decision {
   const none = { desktop: false, sound: false }
@@ -18,8 +25,7 @@ function decide(session: Session, m: Message): Decision {
   if (m.type !== 'stream' || m.stream_id === undefined) return none
   const sub = session.subscriptions[m.stream_id]
   const policy = topicPolicy(session, m.stream_id, topicKey(m.subject))
-  const muted = policy === 1 || (!!sub?.is_muted && policy !== 2 && policy !== 3)
-  if (muted) return none
+  if (isMuted(session, m)) return none
 
   const wildcard = m.flags.some((f) => f.endsWith('wildcard_mentioned'))
   if (wildcard && (sub?.wildcard_mentions_notify ?? st.wildcard_mentions_notify)) {
@@ -40,24 +46,43 @@ function plainText(html: string): string {
 }
 
 /**
+ * True when the user sees the message's conversation: the window has focus
+ * and the conversation's column, in the active view, has focus.
+ */
+export function isViewing(accountId: string, m: Message): boolean {
+  const state = useApp.getState()
+  const session = state.sessions[accountId]
+  if (!session) return false
+  const view = state.activeView[accountId]
+  let key: string | null = null
+  if (view && isCrossView(view)) key = convKeyOfMessage(m, session.userId)
+  else if (m.type === 'stream' && m.stream_id !== undefined && view === streamView(m.stream_id)) key = topicKey(m.subject)
+  else if (m.type === 'private' && view === 'dm') key = dmKey(dmParticipants(m, session.userId))
+  return document.hasFocus() && state.activeAccountId === accountId && key !== null && state.focusedColumn[accountId] === key
+}
+
+/**
+ * True when the message belongs to what the active view shows: the channel
+ * of a channel view, any direct message in the DM view, and in other views,
+ * the focused conversation (see isViewing).
+ */
+export function inActiveView(accountId: string, m: Message): boolean {
+  const state = useApp.getState()
+  if (state.activeAccountId !== accountId) return false
+  const view = state.activeView[accountId]
+  if (view && !isCrossView(view) && view !== 'dm') return m.type === 'stream' && view === streamView(m.stream_id ?? -1)
+  if (view === 'dm') return m.type === 'private'
+  return isViewing(accountId, m)
+}
+
+/**
  * Shows a desktop notification for a new message when the rules say so and
  * the user is not looking at its conversation.
  */
 export async function notifyForMessage(accountId: string, m: Message): Promise<void> {
   const state = useApp.getState()
   const session = state.sessions[accountId]
-  if (!session) return
-
-  // The user sees the conversation: the window has focus and the
-  // conversation's column, in the active view, has focus.
-  const view = state.activeView[accountId]
-  let key: string | null = null
-  if (view && isCrossView(view)) key = convKeyOfMessage(m, session.userId)
-  else if (m.type === 'stream' && m.stream_id !== undefined && view === streamView(m.stream_id)) key = topicKey(m.subject)
-  else if (m.type === 'private' && view === 'dm') key = dmKey(dmParticipants(m, session.userId))
-  const viewing =
-    document.hasFocus() && state.activeAccountId === accountId && key !== null && state.focusedColumn[accountId] === key
-  if (viewing) return
+  if (!session || isViewing(accountId, m)) return
 
   const { desktop, sound } = decide(session, m)
   // A sound comes only with a notification; the plugin plays it with the banner.

@@ -6,10 +6,13 @@ import { formatDay, formatTime, sameDay } from '@/lib/format'
 import { AUTH_SRC_ATTR, sanitizeServerHtml } from '@/lib/html'
 import { openImageFromClick } from '@/lib/image-viewer'
 import { useMessageEdit } from '@/lib/message-edit'
+import { pruneSelect, toggleSelect, useMessageSelect } from '@/lib/message-select'
 import { MessageEditor } from './MessageEditor'
+import { MessageWidget } from './MessageWidget'
 import { openExternalLink } from '@/lib/links'
 import { openZulipTarget } from '@/lib/zulip-links'
 import { cn } from '@/lib/utils'
+import { hasWidget } from '@/lib/widgets'
 import { actionsFor, runAction } from '@/actions/registry'
 import type { Target } from '@/actions/types'
 import { openMenu } from '@/components/ContextMenuHost'
@@ -32,6 +35,8 @@ const STICK_THRESHOLD = 48
 const USER_SCROLL_WINDOW_MS = 1000
 /** Distance from the bottom, as a part of the viewport height, that shows the scroll-to-bottom button. */
 const AWAY_FRACTION = 1 / 3
+/** Classes of a selected message row: a tint and a bar on the left edge. */
+const SELECTED_ROW = 'bg-sky-500/10 shadow-[inset_3px_0_0_var(--color-sky-500)] hover:bg-sky-500/15'
 
 type Props = {
   accountId: string
@@ -99,6 +104,26 @@ export function MessageList(props: Props) {
     }
   }, [bubbles])
   const items = useMemo(() => (narrow?.ids ?? []).map((id) => messages[id]).filter(Boolean), [narrow?.ids, messages])
+
+  // The selected messages, while this column has the selection.
+  const selected = useMessageSelect((s) =>
+    s.current?.accountId === props.accountId && s.current.narrowKey === props.narrowKey ? s.current.ids : null,
+  )
+  const selecting = selected !== null
+  // Messages that leave the column, for example after a move, leave the selection.
+  useEffect(() => {
+    if (selecting) pruneSelect(new Set(narrow?.ids ?? []))
+  }, [selecting, narrow?.ids])
+
+  /** While selecting, a click on a message selects it; Shift selects the messages between. */
+  const onSelectClick = (e: React.MouseEvent) => {
+    if (!selecting) return
+    const row = (e.target as HTMLElement).closest<HTMLElement>('[data-ctx="message"]')
+    if (!row || !e.currentTarget.contains(row)) return
+    e.preventDefault()
+    e.stopPropagation()
+    toggleSelect(Number(row.dataset.messageId), e.shiftKey ? (narrow?.ids ?? []) : undefined)
+  }
 
   // The newest message when the list first loaded. Newer messages arrived
   // while it was open, and slide in; the first load and older messages do not.
@@ -216,8 +241,11 @@ export function MessageList(props: Props) {
           // A press on the scrollbar, which lies right of the content box.
           if (e.nativeEvent.offsetX > e.currentTarget.clientWidth) noteUserScroll()
         }}
+        onClickCapture={onSelectClick}
+        // Shift-click selects messages, not text.
+        onMouseDown={(e) => selecting && e.shiftKey && e.preventDefault()}
         onClick={(e) => openImageFromClick(e, props.accountId, realmUrl) || openZulipTarget(e, props.accountId, realmUrl) || openExternalLink(e)}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto', selecting && 'cursor-default select-none')}
       >
         <div ref={contentRef} className={cn('flex flex-col pb-5', props.contentClassName)}>
           {narrow?.foundOldest && items.length > 0 && (
@@ -258,6 +286,7 @@ export function MessageList(props: Props) {
                   arriving={baseline !== null && m.id > baseline && (!!m.local_echo || m.sender_id !== selfId)}
                   realmUrl={realmUrl}
                   highlight={props.feed?.highlight ?? false}
+                  selection={!selecting ? 'off' : selected.includes(m.id) ? 'selected' : 'on'}
                 />
               </div>
             )
@@ -315,10 +344,10 @@ function ConversationHeader(props: { accountId: string; message: Message; onOpen
 /**
  * A color for a person's name, the same each time: hues spread by the
  * golden angle, so that near user ids differ, at one lightness that reads
- * on the dark background.
+ * on the theme's background (--name-lightness).
  */
 function nameColor(userId: number): string {
-  return `oklch(0.8 0.11 ${(userId * 137.508) % 360})`
+  return `oklch(var(--name-lightness) 0.11 ${(userId * 137.508) % 360})`
 }
 
 /**
@@ -358,6 +387,8 @@ const MessageRow = memo(function MessageRow(props: {
   realmUrl: string
   /** Shows the server's search highlights, when the message has them. */
   highlight: boolean
+  /** Whether the column selects messages, and whether this one is selected. */
+  selection: 'off' | 'on' | 'selected'
 }) {
   const { message: m, sender, grouped, continued, realmUrl, accountId } = props
   const source = props.highlight ? (m.match_content ?? m.content) : m.content
@@ -389,13 +420,16 @@ const MessageRow = memo(function MessageRow(props: {
     // After an edit, the content shows again and its images load again.
   }, [html, accountId, editing])
 
+  const content = <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
   const body = editing ? (
     <MessageEditor accountId={accountId} message={m} />
+  ) : hasWidget(m) ? (
+    <MessageWidget accountId={accountId} message={m} fallback={content} />
   ) : (
-    <div ref={contentRef} className="zulip-content" dangerouslySetInnerHTML={{ __html: html }} />
+    content
   )
   const reactions = m.reactions.length > 0 && <Reactions accountId={accountId} message={m} realmUrl={realmUrl} />
-  const toolbar = !m.local_echo && !editing && (
+  const toolbar = !m.local_echo && !editing && props.selection === 'off' && (
     <HoverToolbar accountId={accountId} message={m} narrowKey={props.narrowKey} side={density === 'bubbles' && own ? 'left' : 'right'} />
   )
   const rowProps = {
@@ -416,6 +450,7 @@ const MessageRow = memo(function MessageRow(props: {
           own ? 'justify-end' : 'justify-start',
           grouped ? 'pt-0.5' : 'pt-2.5',
           m.local_echo && 'opacity-60',
+          props.selection === 'selected' && SELECTED_ROW,
         )}
       >
         {/* Others' messages: the avatar once per group, as in group chats. */}
@@ -451,7 +486,8 @@ const MessageRow = memo(function MessageRow(props: {
           <div
             className={cn(
               'max-w-full min-w-0 rounded-2xl px-3 py-1.5',
-              own ? 'bubble-own' : 'bg-foreground/[0.07]',
+              // The own bubble is dark blue in both themes, so its content takes the dark colors.
+              own ? 'bubble-own dark' : 'bg-foreground/[0.07]',
               // A run of a sender's messages: the corners between them, on the sender's side, are square, as in iMessage.
               grouped && (own ? 'rounded-tr-md' : 'rounded-tl-md'),
               continued && (own ? 'rounded-br-md' : 'rounded-bl-md'),
@@ -484,12 +520,13 @@ const MessageRow = memo(function MessageRow(props: {
       // In the compact layout a message under its sender's name has no time beside it: the tooltip shows it.
       title={m.local_echo ? 'Sending…' : compact && grouped ? formatTime(m.timestamp) : undefined}
       className={cn(
-        'group/msg relative flex gap-2.5 px-4 hover:bg-white/[0.025] max-md:px-1.5',
+        'group/msg relative flex gap-2.5 px-4 hover:bg-foreground/[0.025] max-md:px-1.5',
         props.arriving && 'message-in',
         // Compact: tight lines inside a sender's group, more space before the next sender.
         compact ? (grouped ? 'py-px' : 'pt-2.5 pb-px') : grouped ? 'py-0.5' : 'pt-2 pb-0.5',
         starred && 'bg-amber-400/[0.04]',
         m.local_echo && 'opacity-60',
+        props.selection === 'selected' && SELECTED_ROW,
       )}
     >
       {/* The compact layout has no profile pictures. */}
@@ -572,8 +609,8 @@ function Reactions(props: { accountId: string; message: Message; realmUrl: strin
               )
             }
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2 text-[0.75rem] tabular-nums transition-colors hover:border-white/25',
-              mine ? 'border-sky-400/50 bg-sky-400/10 text-sky-200' : 'bg-white/[0.03] text-muted-foreground',
+              'flex h-6 items-center gap-1 rounded-full border px-2 text-[0.75rem] tabular-nums transition-colors hover:border-foreground/25',
+              mine ? 'border-sky-400/50 bg-sky-400/10 text-info' : 'bg-foreground/[0.03] text-muted-foreground',
             )}
           >
             {custom ? (

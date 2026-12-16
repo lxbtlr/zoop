@@ -92,7 +92,7 @@ function PeoplePanel(props: { account: Account; session: Session; view: ViewKey 
         onChange={(e) => setFilter(e.target.value)}
         placeholder="Filter people"
         spellCheck={false}
-        className="h-7 rounded-md border bg-input/30 px-2 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-white/20"
+        className="h-7 rounded-md border bg-input/30 px-2 text-[0.75rem] outline-none placeholder:text-muted-foreground focus:border-foreground/20"
       />
       <VirtualList
         items={rows}

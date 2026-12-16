@@ -25,6 +25,8 @@ export type User = {
   full_name: string
   avatar_url: string | null
   is_bot: boolean
+  /** The user who owns the bot. Present for bots. */
+  bot_owner_id?: number | null
   is_active?: boolean
   timezone?: string
   /** 100 owner, 200 administrator, 300 moderator, 400 member, 600 guest. */
@@ -169,6 +171,20 @@ export type UserStatus = {
   reaction_type?: ReactionType
 }
 
+/**
+ * Data attached to a message after it sends. For a widget (`msg_type`
+ * "widget"), the first submessage defines the poll or to-do list and the
+ * later ones are its votes, new options, new tasks and strikes. `content` is JSON.
+ */
+export type Submessage = {
+  /** Negative for an optimistic local copy, before the server's event arrives. */
+  id: number
+  message_id: number
+  sender_id: number
+  msg_type: string
+  content: string
+}
+
 export type Message = {
   id: number
   sender_id: number
@@ -185,6 +201,7 @@ export type Message = {
   display_recipient: string | { id: number; email: string; full_name: string }[]
   flags: string[]
   reactions: Reaction[]
+  submessages?: Submessage[]
   last_edit_timestamp?: number
   /** True for a local echo: sent, but not yet confirmed by the server. */
   local_echo?: boolean
@@ -270,6 +287,10 @@ export type RegisterResponse = {
   realm_message_content_edit_limit_seconds?: number | null
   /** Seconds after sending that a message stays deletable. Null: no limit. */
   realm_message_content_delete_limit_seconds?: number | null
+  /** Seconds after sending that a message can move to another topic. Null: no limit. Feature level 162. */
+  realm_move_messages_within_stream_limit_seconds?: number | null
+  /** Seconds after sending that a message can move to another channel. Null: no limit. Feature level 162. */
+  realm_move_messages_between_streams_limit_seconds?: number | null
   max_message_id: number
 }
 

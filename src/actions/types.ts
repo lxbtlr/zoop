@@ -7,6 +7,8 @@ import type { Message } from '@/zulip/types'
 /** Something the user can act on: what a right-click or the palette applies to. */
 export type Target =
   | { kind: 'message'; accountId: string; message: Message; spec: NarrowSpec }
+  /** The selected messages of one column, ascending. */
+  | { kind: 'messages'; accountId: string; messages: Message[]; spec: NarrowSpec }
   | { kind: 'column'; accountId: string; entry: StripEntry }
   | { kind: 'channel'; accountId: string; streamId: number }
   | { kind: 'user'; accountId: string; userId: number }
@@ -24,8 +26,10 @@ export type Action<K extends TargetKind = TargetKind> = {
   icon?: LucideIcon
   /** Shortcut hint shown in menus, for a key that the system handles. */
   shortcut?: string
-  /** The keyboard command that does the same; menus show its current key. */
+  /** The keyboard command whose current key appears in the menu. */
   keybind?: CommandId
+  /** The one-letter key that runs it in the right-click menu. Without it, the menu gives it a free key. */
+  menuKey?: string
   destructive?: boolean
   /** Without it, the action applies to every target of its kind. */
   when?: (t: TargetOf<K>) => boolean

@@ -29,6 +29,10 @@ export type DialogRequest =
       accountId: string
       streamId: number
       topic: string
+      title?: string
+      description?: string
+      /** The channels it can move to. Without it, all subscribed channels. */
+      channels?: number[]
       resolve: (to: { streamId: number; topic: string } | null) => void
     }
 
@@ -47,8 +51,12 @@ export const ui = {
   prompt: (opts: Omit2<Extract<DialogRequest, { type: 'prompt' }>>) => open<string | null>('prompt', opts),
   confirm: (opts: Omit2<Extract<DialogRequest, { type: 'confirm' }>>) => open<boolean>('confirm', opts),
   pickEmoji: (accountId: string) => open<EmojiEntry | null>('emoji', { accountId }),
-  moveTopic: (accountId: string, streamId: number, topic: string) =>
-    open<{ streamId: number; topic: string } | null>('move', { accountId, streamId, topic }),
+  moveTopic: (
+    accountId: string,
+    streamId: number,
+    topic: string,
+    opts?: { title?: string; description?: string; channels?: number[] },
+  ) => open<{ streamId: number; topic: string } | null>('move', { accountId, streamId, topic, ...opts }),
 }
 
 /** Closes the open dialog with its "cancel" result. */

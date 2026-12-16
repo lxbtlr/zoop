@@ -7,6 +7,7 @@ import type {
   RealmEmoji,
   RegisterResponse,
   Stream,
+  Submessage,
   Subscription,
   User,
   UserGroup,
@@ -44,6 +45,8 @@ export function sessionFromSnapshot(snap: RegisterResponse, featureLevel: number
     allowEditing: snap.realm_allow_message_editing ?? true,
     editLimitSeconds: snap.realm_message_content_edit_limit_seconds ?? null,
     deleteLimitSeconds: snap.realm_message_content_delete_limit_seconds ?? null,
+    moveTopicLimitSeconds: snap.realm_move_messages_within_stream_limit_seconds ?? null,
+    moveChannelLimitSeconds: snap.realm_move_messages_between_streams_limit_seconds ?? null,
   }
   s.role = {
     owner: !!snap.is_owner,
@@ -372,6 +375,38 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       break
     }
 
+    case 'submessage': {
+      const m = s.messages[e.message_id as number]
+      if (!m) break
+      const list = (m.submessages ??= [])
+      if (list.some((x) => x.id === e.submessage_id)) break
+      const sub: Submessage = {
+        id: e.submessage_id as number,
+        message_id: m.id,
+        sender_id: e.sender_id as number,
+        msg_type: e.msg_type as string,
+        content: e.content as string,
+      }
+      if (sub.id < 0) {
+        list.push(sub)
+        break
+      }
+      // The server's copy of an optimistic submessage replaces it. Server
+      // submessages keep the server's order, before the optimistic ones.
+      const local = list.findIndex((x) => x.id < 0 && x.sender_id === sub.sender_id && x.content === sub.content)
+      if (local >= 0) list.splice(local, 1)
+      const firstLocal = list.findIndex((x) => x.id < 0)
+      list.splice(firstLocal < 0 ? list.length : firstLocal, 0, sub)
+      break
+    }
+
+    case 'submessage_local_remove': {
+      // Not a server event: the undo of an optimistic submessage whose request failed.
+      const m = s.messages[e.message_id as number]
+      if (m?.submessages) m.submessages = m.submessages.filter((x) => x.id !== e.submessage_id)
+      break
+    }
+
     case 'user_topic': {
       setTopicPolicy(s, e.stream_id as number, e.topic_name as string, e.visibility_policy as VisibilityPolicy)
       break
@@ -493,6 +528,7 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
       const byUser = (s.typing[conv] ??= {})
       if (e.op === 'start') byUser[sender] = Date.now() + s.timing.typingExpiryMs
       else delete byUser[sender]
+      if (Object.keys(byUser).length === 0) delete s.typing[conv]
       break
     }
 
@@ -523,6 +559,8 @@ export function applyEvent(s: Session, e: ZulipEvent): { realmName?: string } {
         else if (key === 'topics_policy') s.org.topicsPolicy = value as Session['org']['topicsPolicy']
         else if (key === 'message_retention_days') s.org.retentionDays = value as number | null
         else if (key === 'plan_type') s.org.planType = value as number
+        else if (key === 'move_messages_within_stream_limit_seconds') s.realm.moveTopicLimitSeconds = value as number | null
+        else if (key === 'move_messages_between_streams_limit_seconds') s.realm.moveChannelLimitSeconds = value as number | null
       }
       if (typeof data.name === 'string') return { realmName: data.name }
       break
